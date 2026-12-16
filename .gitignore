@@ -1,0 +1,4 @@
+/buildveil
+/dist/
+*.test
+coverage.out
