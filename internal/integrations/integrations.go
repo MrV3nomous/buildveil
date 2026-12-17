@@ -885,30 +885,45 @@ func BuildxCheckDockerfile(contextRoot string, dockerfilePath string) (ToolRun, 
 	if err != nil {
 		return ToolRun{}, err
 	}
+
+	// Calculate the relative path before canonicalizing the context.
+	// Both caller-supplied paths may share an ancestor alias on Windows.
+	absoluteDockerfile, err := filepath.Abs(dockerfilePath)
+	if err != nil {
+		return ToolRun{}, err
+	}
+
+	relativeDockerfile, relErr := filepath.Rel(absoluteContext, absoluteDockerfile)
+	if relErr != nil {
+		return ToolRun{}, fmt.Errorf("Buildx Dockerfile path cannot be related to its context: %w", relErr)
+	}
+	if !filepath.IsLocal(relativeDockerfile) {
+		return ToolRun{}, fmt.Errorf("Buildx Dockerfile %q is outside the supplied context", dockerfilePath)
+	}
+
 	absoluteContext, err = safeio.ResolveDirectoryPath(absoluteContext)
 	if err != nil {
 		return ToolRun{}, fmt.Errorf("Buildx context must be a real directory: %w", err)
 	}
+
 	contextFS, err := safeio.OpenDirectoryRoot(absoluteContext)
 	if err != nil {
 		return ToolRun{}, fmt.Errorf("Buildx context could not be safely anchored: %w", err)
 	}
 	defer contextFS.Close()
-	absoluteDockerfile, err := filepath.Abs(dockerfilePath)
-	if err != nil {
-		return ToolRun{}, err
-	}
-	relativeDockerfile, relErr := filepath.Rel(absoluteContext, absoluteDockerfile)
-	if relErr != nil || !filepath.IsLocal(relativeDockerfile) {
-		return ToolRun{}, errors.New("Buildx Dockerfile must be a regular, non-symlink file inside a non-symlink context")
-	}
+
 	relativeDockerfile = filepath.ToSlash(relativeDockerfile)
+
 	dockerfileInfo, infoErr := safeio.LstatBeneathNoSymlinkParents(contextFS, relativeDockerfile)
-	if infoErr != nil || dockerfileInfo.Mode()&os.ModeSymlink != 0 || !dockerfileInfo.Mode().IsRegular() {
-		return ToolRun{}, errors.New("Buildx Dockerfile must be a regular, non-symlink file inside a non-symlink context")
+	if infoErr != nil {
+		return ToolRun{}, fmt.Errorf("Buildx Dockerfile could not be safely inspected: %w", infoErr)
 	}
+	if dockerfileInfo.Mode()&os.ModeSymlink != 0 || !dockerfileInfo.Mode().IsRegular() {
+		return ToolRun{}, fmt.Errorf("Buildx Dockerfile %q is not a regular, non-symlink file", dockerfilePath)
+	}
+
 	if _, readErr := safeio.ReadRegularFileAt(contextFS, relativeDockerfile, dockerfileInfo, 4<<20); readErr != nil {
-		return ToolRun{}, errors.New("Buildx Dockerfile changed or is unsafe")
+		return ToolRun{}, fmt.Errorf("Buildx Dockerfile changed or is unsafe: %w", readErr)
 	}
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
