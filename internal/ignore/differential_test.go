@@ -473,3 +473,81 @@ func TestMobyIgnorefileNormalizationCorpus(t *testing.T) {
 		})
 	}
 }
+func TestMobyIgnorefileNewlineCorpus(t *testing.T) {
+	cases := []struct {
+		name     string
+		contents string
+		paths    []differentialPath
+	}{
+		{
+			name:     "crlf",
+			contents: "private/\r\n!private/keep.txt\r\n*.tmp\r\n",
+			paths: []differentialPath{
+				{name: "private", isDir: true},
+				{name: "private/keep.txt"},
+				{name: "private/drop.txt"},
+				{name: "scratch.tmp"},
+			},
+		},
+		{
+			name:     "mixed-lf-and-crlf",
+			contents: "cache/\r\n!cache/keep.txt\nlogs/\r\n!logs/important.log\n",
+			paths: []differentialPath{
+				{name: "cache", isDir: true},
+				{name: "cache/keep.txt"},
+				{name: "cache/drop.txt"},
+				{name: "logs", isDir: true},
+				{name: "logs/important.log"},
+				{name: "logs/other.log"},
+			},
+		},
+		{
+			name:     "bom-with-crlf",
+			contents: "\uFEFF# comment\r\nsecret/\r\n!secret/keep.txt\r\n",
+			paths: []differentialPath{
+				{name: "secret", isDir: true},
+				{name: "secret/keep.txt"},
+				{name: "secret/drop.txt"},
+			},
+		},
+		{
+			name:     "blank-lines-with-crlf",
+			contents: "\r\nprivate/\r\n\r\n!private/keep.txt\r\n",
+			paths: []differentialPath{
+				{name: "private", isDir: true},
+				{name: "private/keep.txt"},
+				{name: "private/drop.txt"},
+			},
+		},
+		{
+			name:     "whitespace-with-crlf",
+			contents: "logs/   \r\n!logs/important.log \r\n",
+			paths: []differentialPath{
+				{name: "logs", isDir: true},
+				{name: "logs/important.log"},
+				{name: "logs/other.log"},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			assertMobyIgnoreEquivalent(t, tc.contents, tc.paths)
+		})
+	}
+}
+
+func TestMobyIgnorefileRejectsOversizedPatternLine(t *testing.T) {
+	contents := strings.Repeat("a", 70*1024) + "\n"
+
+	_, buildveilErr := Parse(contents)
+	_, mobyErr := mobyignorefile.ReadAll(strings.NewReader(contents))
+
+	if mobyErr == nil {
+		t.Fatal("expected pinned Moby parser to reject a line exceeding its scanner limit")
+	}
+	if buildveilErr == nil {
+		t.Fatal("Buildveil accepted an oversized pattern line that Moby rejects")
+	}
+}

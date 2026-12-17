@@ -146,3 +146,70 @@ func TestInventoryIgnoreDecisionsMatchMobyWithDirectoryPruning(t *testing.T) {
 		t.Error("expected a complete scan")
 	}
 }
+
+func TestInventoryCRLFDockerignoreMatchesMoby(t *testing.T) {
+	root := t.TempDir()
+
+	ignoreContents := strings.Join([]string{
+		"private/",
+		"!private/keep.txt",
+		"logs/",
+		"!logs/important.log",
+		"*.tmp",
+	}, "\r\n") + "\r\n"
+
+	writeFile(t, root, ".dockerignore", ignoreContents)
+	writeFile(t, root, "Dockerfile", "FROM scratch\n")
+	writeFile(t, root, "private/keep.txt", "keep\n")
+	writeFile(t, root, "private/drop.txt", "drop\n")
+	writeFile(t, root, "logs/important.log", "important\n")
+	writeFile(t, root, "logs/other.log", "ordinary\n")
+	writeFile(t, root, "scratch.tmp", "temporary\n")
+
+	referencePatterns, err := mobyignorefile.ReadAll(
+		strings.NewReader(ignoreContents),
+	)
+	if err != nil {
+		t.Fatalf("Moby ignorefile parsing failed: %v", err)
+	}
+
+	reference, err := mobypatternmatcher.New(referencePatterns)
+	if err != nil {
+		t.Fatalf("Moby matcher construction failed: %v", err)
+	}
+
+	result, err := Run(Options{
+		Root:         root,
+		Dockerfile:   "Dockerfile",
+		MaxFileBytes: 4096,
+	})
+	if err != nil {
+		t.Fatalf("Buildveil scan failed: %v", err)
+	}
+
+	for _, entry := range result.Files {
+		if entry.Type != "file" && entry.Type != "directory" {
+			continue
+		}
+
+		name := strings.TrimSuffix(entry.Path, "/")
+		mobyIgnored, matchErr := reference.MatchesOrParentMatches(name)
+		if matchErr != nil {
+			t.Fatalf("Moby matching failed for %q: %v", name, matchErr)
+		}
+
+		expectedIncluded := !mobyIgnored
+		if entry.Included != expectedIncluded {
+			t.Errorf(
+				"path %q: Buildveil included=%t, Moby expected included=%t",
+				entry.Path,
+				entry.Included,
+				expectedIncluded,
+			)
+		}
+	}
+
+	if result.Summary.Incomplete {
+		t.Error("expected a complete CRLF scan")
+	}
+}

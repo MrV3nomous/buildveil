@@ -43,7 +43,7 @@ func Load(file string) (Matcher, error) {
 func Parse(content string) (Matcher, error) {
 	matcher := Matcher{Rules: []Rule{}}
 	scanner := bufio.NewScanner(strings.NewReader(content))
-	scanner.Buffer(make([]byte, 4096), 1024*1024)
+
 	lineNumber := 0
 	for scanner.Scan() {
 		lineNumber++
