@@ -160,9 +160,21 @@ func TestNestedBuildContextUsesOnlyItsOwnIgnoreFiles(t *testing.T) {
 		t.Fatalf("scan with Dockerfile-specific ignore failed: %v", err)
 	}
 
-	if result.Root != contextRoot {
-		t.Fatalf("scan root = %q, want nested context %q", result.Root, contextRoot)
+	expectedRootInfo, statErr := os.Stat(contextRoot)
+	if statErr != nil {
+		t.Fatalf("stat nested context root: %v", statErr)
 	}
+
+	actualRootInfo, statErr := os.Stat(result.Root)
+	if statErr != nil {
+		t.Fatalf("stat reported scan root: %v", statErr)
+	}
+
+	if !os.SameFile(expectedRootInfo, actualRootInfo) {
+		t.Fatalf("scan root %q does not identify nested context %q",
+			result.Root, contextRoot)
+	}
+
 	if result.IgnoreFile != "Dockerfile.dockerignore" {
 		t.Fatalf("selected ignore file = %q, want Dockerfile.dockerignore",
 			result.IgnoreFile)
