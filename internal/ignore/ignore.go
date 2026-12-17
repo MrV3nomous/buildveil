@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -50,8 +51,13 @@ func Parse(content string) (Matcher, error) {
 		if lineNumber == 1 {
 			line = strings.TrimPrefix(line, "\uFEFF")
 		}
+		// Moby treats a line as a comment only when '#' is the first character.
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+
 		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || line == "." {
+		if line == "" || line == "." {
 			continue
 		}
 		negated := strings.HasPrefix(line, "!")
@@ -61,12 +67,21 @@ func Parse(content string) (Matcher, error) {
 				return Matcher{}, fmt.Errorf("invalid ignore pattern at line %d", lineNumber)
 			}
 		}
-		line = strings.TrimLeft(line, "/")
-		line = strings.TrimRight(line, "/")
-		line = path.Clean(line)
+		line = filepath.Clean(line)
+		line = filepath.ToSlash(line)
+		if len(line) > 1 && strings.HasPrefix(line, "/") {
+			line = line[1:]
+		}
 		if line == "." || line == "" {
 			continue
 		}
+
+		// Match Moby's filepath.Match validation before compiling.
+		// Convert slash-delimited paths back to native form for validation.
+		if _, patternErr := filepath.Match(filepath.FromSlash(line), "."); patternErr != nil {
+			return Matcher{}, fmt.Errorf("invalid ignore pattern at line %d: %w", lineNumber, patternErr)
+		}
+
 		expr, compileErr := compilePattern(line)
 		if compileErr != nil {
 			return Matcher{}, fmt.Errorf("invalid ignore pattern at line %d: %w", lineNumber, compileErr)
@@ -176,12 +191,8 @@ func compilePattern(pattern string) (*regexp.Regexp, error) {
 			if end == len(runes) {
 				return nil, fmt.Errorf("unterminated character class")
 			}
-			class := string(runes[i+1 : end])
-			if strings.HasPrefix(class, "!") {
-				class = "^" + class[1:]
-			}
 			output.WriteString("[")
-			output.WriteString(class)
+			output.WriteString(string(runes[i+1 : end]))
 			output.WriteString("]")
 			i = end
 		case '\\':

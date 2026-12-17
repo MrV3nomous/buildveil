@@ -61,13 +61,28 @@ func TestNegationCanReincludeNestedFile(t *testing.T) {
 	}
 }
 
-func TestParseIgnoresCommentsWithLeadingWhitespace(t *testing.T) {
-	matcher, err := Parse("  # this is a comment\n*.log\n")
+func TestParseOnlyIgnoresCommentsStartingAtFirstColumn(t *testing.T) {
+	matcher, err := Parse(
+		"# actual comment\n  # this is a pattern\n*.log\n",
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(matcher.Rules) != 1 || matcher.Rules[0].Pattern != "*.log" {
-		t.Fatalf("leading-whitespace comment was treated as a pattern: %#v", matcher.Rules)
+
+	if len(matcher.Rules) != 2 {
+		t.Fatalf("expected 2 rules, got %#v", matcher.Rules)
+	}
+
+	if matcher.Rules[0].Pattern != "# this is a pattern" {
+		t.Fatalf("unexpected first pattern: %#v", matcher.Rules[0])
+	}
+
+	if matcher.Rules[1].Pattern != "*.log" {
+		t.Fatalf("unexpected second pattern: %#v", matcher.Rules[1])
+	}
+
+	if ignored, _ := matcher.Match("# this is a pattern", false); !ignored {
+		t.Fatal("expected the leading-whitespace pattern to match")
 	}
 }
 
@@ -81,5 +96,36 @@ func TestMayReincludeBelowOnlyTraversesPotentialNegationAncestors(t *testing.T) 
 	}
 	if matcher.MayReincludeBelow("unrelated") {
 		t.Fatal("unrelated negation should not prevent pruning")
+	}
+}
+
+func TestCharacterClassUsesMobyNegationSyntax(t *testing.T) {
+	literalSet, err := Parse("[!a]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"a", "!"} {
+		ignored, _ := literalSet.Match(name, false)
+		if !ignored {
+			t.Errorf("[!a] should match %q", name)
+		}
+	}
+
+	if ignored, _ := literalSet.Match("b", false); ignored {
+		t.Error("[!a] must not match b")
+	}
+
+	negatedSet, err := Parse("[^a]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if ignored, _ := negatedSet.Match("a", false); ignored {
+		t.Error("[^a] must not match a")
+	}
+
+	if ignored, _ := negatedSet.Match("b", false); !ignored {
+		t.Error("[^a] should match b")
 	}
 }
