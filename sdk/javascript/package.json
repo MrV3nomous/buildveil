@@ -1,0 +1,22 @@
+{
+  "name": "@buildveil/sdk",
+  "version": "0.2.3",
+  "description": "JavaScript and TypeScript SDK for the Buildveil Docker build security CLI.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    }
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check index.mjs && node --check test/sdk.test.mjs"
+  }
+}

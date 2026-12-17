@@ -1,6 +1,19 @@
 package ignore
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func writeIgnoreFile(t *testing.T, content string) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), ".dockerignore")
+	if err := os.WriteFile(file, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
 
 func TestLastMatchingRuleWins(t *testing.T) {
 	matcher := Matcher{Rules: []Rule{{Pattern: "secrets", Negated: false}, {Pattern: "secrets/allowed.txt", Negated: true}}}
@@ -12,9 +25,61 @@ func TestLastMatchingRuleWins(t *testing.T) {
 	}
 }
 
-func TestDirectoryPatternMatchesNestedFiles(t *testing.T) {
-	matcher := Matcher{Rules: []Rule{{Pattern: "node_modules", Negated: false}}}
+func TestDockerPatternsAreContextRootRelative(t *testing.T) {
+	matcher, err := Load(writeIgnoreFile(t, "node_modules\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ignored, _ := matcher.Match("node_modules/pkg/index.js", false); !ignored {
+		t.Fatal("expected root node_modules directory to be ignored")
+	}
+	if ignored, _ := matcher.Match("apps/web/node_modules/pkg/index.js", false); ignored {
+		t.Fatal("root-relative pattern must not match nested directories")
+	}
+}
+
+func TestRecursivePatternMatchesNestedDirectory(t *testing.T) {
+	matcher, err := Load(writeIgnoreFile(t, "**/node_modules\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if ignored, _ := matcher.Match("apps/web/node_modules/pkg/index.js", false); !ignored {
-		t.Fatal("expected nested directory pattern to match")
+		t.Fatal("expected recursive pattern to match nested directory")
+	}
+}
+
+func TestNegationCanReincludeNestedFile(t *testing.T) {
+	matcher, err := Load(writeIgnoreFile(t, "private\n!private/keep.txt\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ignored, _ := matcher.Match("private/keep.txt", false); ignored {
+		t.Fatal("expected later negation to reinclude file")
+	}
+	if ignored, _ := matcher.Match("private/other.txt", false); !ignored {
+		t.Fatal("expected other file to remain excluded")
+	}
+}
+
+func TestParseIgnoresCommentsWithLeadingWhitespace(t *testing.T) {
+	matcher, err := Parse("  # this is a comment\n*.log\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matcher.Rules) != 1 || matcher.Rules[0].Pattern != "*.log" {
+		t.Fatalf("leading-whitespace comment was treated as a pattern: %#v", matcher.Rules)
+	}
+}
+
+func TestMayReincludeBelowOnlyTraversesPotentialNegationAncestors(t *testing.T) {
+	matcher, err := Parse("private/\n!private/keep.txt\n!other/keep.txt\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !matcher.MayReincludeBelow("private") {
+		t.Fatal("expected negation below private to require traversal")
+	}
+	if matcher.MayReincludeBelow("unrelated") {
+		t.Fatal("unrelated negation should not prevent pruning")
 	}
 }

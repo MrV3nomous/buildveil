@@ -2,3 +2,18 @@
 /dist/
 *.test
 coverage.out
+
+/buildveil.exe
+/vscode-extension/*.vsix
+
+# Local secrets and environment overrides
+.env
+.env.*
+!.env.example
+
+# Local dependencies, editor state and logs
+node_modules/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

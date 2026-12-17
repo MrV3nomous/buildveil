@@ -20,9 +20,16 @@ func TestDetectPrivateKeyMarker(t *testing.T) {
 	}
 }
 
-func TestDetectIgnoresBinaryLines(t *testing.T) {
-	if matches := Detect("token=abc\x00defghijklmnop"); len(matches) != 0 {
-		t.Fatalf("expected no matches, got %#v", matches)
+func TestDetectDoesNotAllowNULBytesToHideCredentials(t *testing.T) {
+	matches := Detect("api_key=abcdefgh\x00ijklmnop")
+	found := false
+	for _, match := range matches {
+		if match.Rule == "generic-secret-assignment" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected credential split by a NUL byte to be detected, got %#v", matches)
 	}
 }
 
@@ -43,5 +50,19 @@ func TestDetectHighEntropyValue(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected entropy finding, got %#v", matches)
+	}
+}
+
+func TestDetectDoesNotFlagConventionalEnvTemplatesByFilename(t *testing.T) {
+	for _, name := range []string{
+		".env.example", ".env.sample", ".env.template", ".env.dist", ".env.defaults",
+		"config/.env.example",
+	} {
+		if matches := DetectPath(name); len(matches) != 0 {
+			t.Errorf("expected template filename %q not to trigger path-only detection, got %#v", name, matches)
+		}
+	}
+	if matches := Detect("API_TOKEN=sk-live-" + strings.Repeat("a", 24)); len(matches) == 0 {
+		t.Fatal("environment template contents must still be inspected for credentials")
 	}
 }

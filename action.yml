@@ -1,0 +1,147 @@
+name: Buildveil
+description: Audit Docker build inputs for exposed credentials, unsafe paths and context regressions
+inputs:
+  version:
+    description: Buildveil release tag to install
+    required: false
+    default: v0.2.3
+  context:
+    description: Docker build context directory
+    required: false
+    default: .
+  fail-on:
+    description: Failure threshold
+    required: false
+    default: high
+  format:
+    description: Output format (github, text, json, sarif, markdown or html)
+    required: false
+    default: github
+  config:
+    description: Optional Buildveil JSON policy file
+    required: false
+    default: ''
+  report-path:
+    description: File path for non-GitHub output formats
+    required: false
+    default: buildveil-report
+  go-version:
+    description: Go version used to install Buildveil
+    required: false
+    default: '1.25.x'
+outputs:
+  report-path:
+    description: Path to the generated report, empty when format is github
+    value: ${{ steps.scan.outputs.report-path }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version: ${{ inputs.go-version }}
+        cache: false
+    - id: scan
+      shell: bash
+      env:
+        BUILDVEIL_VERSION: ${{ inputs.version }}
+        BUILDVEIL_CONTEXT: ${{ inputs.context }}
+        BUILDVEIL_FAIL_ON: ${{ inputs.fail-on }}
+        BUILDVEIL_FORMAT: ${{ inputs.format }}
+        BUILDVEIL_CONFIG: ${{ inputs.config }}
+        BUILDVEIL_REPORT_PATH: ${{ inputs.report-path }}
+      run: |
+        set -euo pipefail
+        if [[ ! "$BUILDVEIL_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+          echo "Buildveil version must be a semantic version tag such as v0.2.3." >&2
+          exit 2
+        fi
+        if [[ -z "$BUILDVEIL_CONTEXT" || "$BUILDVEIL_CONTEXT" == -* || "$BUILDVEIL_CONTEXT" == /* || "$BUILDVEIL_CONTEXT" == *$'\n'* || "$BUILDVEIL_CONTEXT" == *$'\r'* || "$BUILDVEIL_CONTEXT" == *'\'* || "$BUILDVEIL_CONTEXT" =~ ^[A-Za-z]: ]]; then
+          echo "Build context must be a non-empty relative path." >&2
+          exit 2
+        fi
+        case "/$BUILDVEIL_CONTEXT/" in
+          */../*|*/./../*) echo "Build context must not escape the workspace." >&2; exit 2 ;;
+        esac
+        workspace_real="$(realpath -e "$GITHUB_WORKSPACE")"
+        context_candidate="$GITHUB_WORKSPACE/$BUILDVEIL_CONTEXT"
+        if [[ ! -d "$context_candidate" ]]; then
+          echo "Build context does not exist or is not a directory." >&2
+          exit 2
+        fi
+        context_real="$(realpath -e "$context_candidate")"
+        case "$context_real/" in
+          "$workspace_real/"*) ;;
+          *) echo "Build context resolves outside the GitHub workspace." >&2; exit 2 ;;
+        esac
+        args=("scan" "$context_real" "--fail-on" "$BUILDVEIL_FAIL_ON" "--format" "$BUILDVEIL_FORMAT")
+        if [[ -n "$BUILDVEIL_CONFIG" ]]; then
+          if [[ "$BUILDVEIL_CONFIG" == -* || "$BUILDVEIL_CONFIG" == /* || "$BUILDVEIL_CONFIG" == *$'\n'* || "$BUILDVEIL_CONFIG" == *$'\r'* || "$BUILDVEIL_CONFIG" == *'\'* || "$BUILDVEIL_CONFIG" =~ ^[A-Za-z]: ]]; then
+            echo "Config path must be a relative workspace path." >&2
+            exit 2
+          fi
+          case "/$BUILDVEIL_CONFIG/" in
+            */../*|*/./../*) echo "Config path must not escape the workspace." >&2; exit 2 ;;
+          esac
+          config_candidate="$GITHUB_WORKSPACE/$BUILDVEIL_CONFIG"
+          if [[ ! -f "$config_candidate" || -L "$config_candidate" ]]; then
+            echo "Config must be an existing regular, non-symlink file." >&2
+            exit 2
+          fi
+          config_real="$(realpath -e "$config_candidate")"
+          case "$config_real" in
+            "$workspace_real"/*) ;;
+            *) echo "Config resolves outside the GitHub workspace." >&2; exit 2 ;;
+          esac
+          args+=("--config" "$config_real")
+        fi
+        module="github.com/MrV3nomous/buildveil/cmd/buildveil@${BUILDVEIL_VERSION}"
+        if [[ "$BUILDVEIL_FORMAT" == "github" ]]; then
+          scan_status=0
+          if go run "$module" "${args[@]}"; then
+            scan_status=0
+          else
+            scan_status=$?
+          fi
+          printf 'report-path=\n' >> "$GITHUB_OUTPUT"
+          exit "$scan_status"
+        else
+          report_path="$BUILDVEIL_REPORT_PATH"
+          if [[ -z "$report_path" || "$report_path" == /* || "$report_path" == *$'\n'* || "$report_path" == *$'\r'* || "$report_path" == *'\'* ]]; then
+            echo "Report path must be a non-empty relative path without line breaks or backslashes." >&2
+            exit 2
+          fi
+          case "/$report_path/" in
+            */../*) echo "Report path must not escape the workspace." >&2; exit 2 ;;
+          esac
+          case "$BUILDVEIL_FORMAT" in
+            json) report_path="${report_path}.json" ;;
+            sarif) report_path="${report_path}.sarif" ;;
+            markdown) report_path="${report_path}.md" ;;
+            html) report_path="${report_path}.html" ;;
+            text) report_path="${report_path}.txt" ;;
+            *) echo "Unsupported Buildveil format: $BUILDVEIL_FORMAT" >&2; exit 2 ;;
+          esac
+          mkdir -p "$(dirname -- "$report_path")"
+          report_directory="$(realpath -e "$(dirname -- "$report_path")")"
+          case "$report_directory/" in
+            "$workspace_real/"*) ;;
+            *) echo "Report directory resolves outside the GitHub workspace." >&2; exit 2 ;;
+          esac
+          report_target="$report_directory/$(basename -- "$report_path")"
+          if [[ -L "$report_target" || -d "$report_target" ]]; then
+            echo "Report destination must not be a symlink or directory." >&2
+            exit 2
+          fi
+          scan_status=0
+          if go run "$module" "${args[@]}" > "$report_target"; then
+            scan_status=0
+          else
+            scan_status=$?
+          fi
+          if [[ -s "$report_target" ]]; then
+            printf 'report-path=%s\n' "$report_path" >> "$GITHUB_OUTPUT"
+          else
+            rm -f -- "$report_target"
+          fi
+          exit "$scan_status"
+        fi

@@ -1,0 +1,4 @@
+.vscode/**
+**/*.map
+**/*.tsbuildinfo
+node_modules/**

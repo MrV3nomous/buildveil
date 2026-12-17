@@ -1,5 +1,57 @@
 # Changelog
 
+## Unreleased
+
+- Anchored context traversal, inventory-relative content reads, Trivy staging and project metadata reads to Go `os.Root` directory handles; added file and directory snapshot checks to reject replacement during a scan.
+- Made private-file writes create missing parent directories beneath rooted handles and perform the final rename relative to the opened destination directory.
+- Raised the minimum Go version to 1.25 for root-relative atomic rename support and aligned CI, release builds and the GitHub Action default.
+- Documented filesystem limitations: `os.Root` prevents symlink escapes but does not prevent mount-point traversal or provide an immutable snapshot against concurrent in-place writes.
+
+## 0.2.3 - 2026-12-17
+
+- Fixed automatic `.dockerignore` remediation to preserve the existing LF, CRLF or CR newline convention instead of rewriting Windows files with LF.
+- Fixed insertion around a trailing newline so new ignore rules are not preceded by an artificial blank line.
+- Added exact-byte regression tests for CRLF and LF preservation, including a second-run no-op/idempotency check.
+
+## 0.2.2 - 2026-12-16
+
+- Hardened policy enforcement so required Dockerfile controls fail at the configured CI threshold and their findings can be baselined consistently.
+- Fixed Compose baseline suppression reporting so JSON service and additional-context results agree with the combined report.
+- Applied configured context byte and file-count budgets to drift scans.
+- Made secret scanning resilient to NUL-byte separators and avoided filename-only alerts for conventional environment-template files while continuing to inspect their contents.
+- Fixed remediation suggestions to ignore baseline-suppressed findings and normalize CRLF comparisons, including Dockerfile-specific ignore-file names.
+- Corrected Dockerfile source matching for context-root copies, excluded parent directories and case-insensitive remote `ADD` sources; hardened parser handling for escape directives, continuations and heredocs.
+- Improved scanner inventory completeness handling and bounded filesystem traversal; marked selected Dockerfiles as inspected in the inventory.
+- Hardened AI report schema validation and external-tool severity normalization.
+- Enforced the scanner-supported 64 MiB per-file ceiling in policy configuration so configured limits cannot exceed runtime capabilities.
+- Corrected HTML active-finding counts and preserved GitHub Action report outputs when a scan exits on findings.
+
+## 0.2.1 - 2026-12-16
+
+- Made Compose resolver tests independent of the local Docker installation by injecting a deterministic Compose command runner into test fixtures.
+- Kept production Compose resolution delegated to `docker compose config --format json` with bounded output and a timeout.
+- Made npm package inventory path validation platform-independent, rejecting POSIX absolute paths, Windows drive paths, UNC paths and traversal paths on every operating system.
+- Added regression coverage for Compose command construction and cross-platform npm path validation.
+
+## 0.2.0 - 2026-12-16
+
+- Added context inventories, ignore-rule explanations, size accounting and context budgets.
+- Added diagnostics for unused and shadowed ignore rules.
+- Added Dockerfile `COPY`/`ADD` source checks and built-in Dockerfile diagnostics.
+- Added Compose service, inline Dockerfile and local additional-context analysis.
+- Added Git/Docker/npm packaging-boundary drift checks.
+- Added JSON policy configuration, severity thresholds, finding fingerprints, baselines and suppressions.
+- Added dry-run and apply modes for suggested `.dockerignore` changes.
+- Added proposed ignore-file comparison with inventory, finding and `COPY`/`ADD` regression analysis.
+- Added text, JSON, SARIF, Markdown, HTML and GitHub annotation reporting.
+- Added optional Hadolint, Docker Buildx, Trivy, Dockle, Docker Scout, dive and Syft integrations, plus controlled CLI pass-through for DockSec, DockerDNA and Docker Doctor.
+- Added CycloneDX and SPDX SBOM generation through installed external tools.
+- Added opt-in AI remediation guidance for Ollama, OpenAI, Anthropic and Google Gemini using only redacted rule metadata.
+- Added a VS Code extension with context explorer and unsaved ignore-file impact preview, plus a VSIX package.
+- Added public Go and JavaScript/TypeScript APIs, a GitHub composite Action, and a Buildveil agent skill.
+- Hardened policy parsing against unknown fields, invalid limits and trailing data.
+- Expanded test coverage for Compose, adapters, drift checks, policy validation and ignore-impact simulation.
+
 ## 0.1.0 - 2026-12-16
 
 - Added local Docker build-context scanning.

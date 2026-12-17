@@ -2,80 +2,199 @@ package ignore
 
 import (
 	"bufio"
+	"fmt"
 	"os"
 	"path"
+	"regexp"
 	"strings"
+
+	"github.com/MrV3nomous/buildveil/internal/safeio"
 )
 
 type Rule struct {
-	Pattern string
-	Negated bool
+	Pattern string `json:"pattern"`
+	Negated bool   `json:"negated"`
+	Line    int    `json:"line"`
+	expr    *regexp.Regexp
+}
+
+type Decision struct {
+	Line    int    `json:"line"`
+	Pattern string `json:"pattern"`
+	Ignored bool   `json:"ignored"`
 }
 
 type Matcher struct {
-	Rules []Rule
+	Rules []Rule `json:"rules"`
 }
 
 func Load(file string) (Matcher, error) {
-	matcher := Matcher{}
-	input, err := os.Open(file)
+	input, err := safeio.ReadRegularFile(file, 1<<20)
 	if os.IsNotExist(err) {
-		return matcher, nil
+		return Matcher{Rules: []Rule{}}, nil
 	}
 	if err != nil {
-		return matcher, err
+		return Matcher{}, err
 	}
-	defer input.Close()
-	scanner := bufio.NewScanner(input)
+	return Parse(string(input))
+}
+
+func Parse(content string) (Matcher, error) {
+	matcher := Matcher{Rules: []Rule{}}
+	scanner := bufio.NewScanner(strings.NewReader(content))
+	scanner.Buffer(make([]byte, 4096), 1024*1024)
+	lineNumber := 0
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+		lineNumber++
+		line := scanner.Text()
+		if lineNumber == 1 {
+			line = strings.TrimPrefix(line, "\uFEFF")
+		}
+		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") || line == "." {
 			continue
 		}
 		negated := strings.HasPrefix(line, "!")
-		line = strings.TrimPrefix(line, "!")
-		line = strings.TrimPrefix(line, "/")
-		line = strings.TrimSuffix(line, "/")
-		if line != "" {
-			matcher.Rules = append(matcher.Rules, Rule{Pattern: path.Clean(line), Negated: negated})
+		if negated {
+			line = strings.TrimSpace(strings.TrimPrefix(line, "!"))
+			if line == "" {
+				return Matcher{}, fmt.Errorf("invalid ignore pattern at line %d", lineNumber)
+			}
 		}
+		line = strings.TrimLeft(line, "/")
+		line = strings.TrimRight(line, "/")
+		line = path.Clean(line)
+		if line == "." || line == "" {
+			continue
+		}
+		expr, compileErr := compilePattern(line)
+		if compileErr != nil {
+			return Matcher{}, fmt.Errorf("invalid ignore pattern at line %d: %w", lineNumber, compileErr)
+		}
+		matcher.Rules = append(matcher.Rules, Rule{Pattern: line, Negated: negated, Line: lineNumber, expr: expr})
 	}
-	return matcher, scanner.Err()
+	if err := scanner.Err(); err != nil {
+		return Matcher{}, err
+	}
+	return matcher, nil
+}
+
+func (m Matcher) Explain(name string, isDir bool) (bool, []Decision) {
+	name = strings.TrimPrefix(path.Clean(strings.ReplaceAll(name, "\\", "/")), "./")
+	if name == "." || name == "" {
+		return false, nil
+	}
+	ignored := false
+	decisions := make([]Decision, 0)
+	for _, rule := range m.Rules {
+		if rule.expr == nil {
+			compiled, err := compilePattern(rule.Pattern)
+			if err != nil {
+				continue
+			}
+			rule.expr = compiled
+		}
+		if !ruleMatches(rule, name, isDir) {
+			continue
+		}
+		ignored = !rule.Negated
+		decisions = append(decisions, Decision{Line: rule.Line, Pattern: rule.Pattern, Ignored: ignored})
+	}
+	return ignored, decisions
 }
 
 func (m Matcher) Match(name string, isDir bool) (bool, bool) {
-	name = strings.TrimPrefix(path.Clean(name), "./")
-	ignored := false
-	for _, rule := range m.Rules {
-		if matches(rule.Pattern, name, isDir) {
-			ignored = !rule.Negated
-		}
-	}
+	ignored, _ := m.Explain(name, isDir)
 	return ignored, ignored && isDir
 }
 
-func matches(pattern, name string, isDir bool) bool {
-	if pattern == "**" || pattern == name {
+// MayReincludeBelow reports whether a negation rule could match a descendant
+// of an ignored directory. It deliberately errs on the side of traversal when
+// a glob could match the directory's first path component.
+func (m Matcher) MayReincludeBelow(directory string) bool {
+	directory = strings.Trim(path.Clean(strings.ReplaceAll(directory, "\\", "/")), "/")
+	if directory == "" || directory == "." {
 		return true
 	}
-	if strings.Contains(pattern, "**/") {
-		pattern = strings.ReplaceAll(pattern, "**/", "")
-	}
-	if matched, err := path.Match(pattern, name); err == nil && matched {
-		return true
-	}
-	if strings.HasSuffix(name, "/") {
-		name = strings.TrimSuffix(name, "/")
-	}
-	if !strings.Contains(pattern, "/") {
-		for _, part := range strings.Split(name, "/") {
-			if matched, err := path.Match(pattern, part); err == nil && matched {
-				return true
-			}
+	directoryPrefix := strings.Split(directory, "/")[0]
+	for _, rule := range m.Rules {
+		if !rule.Negated {
+			continue
+		}
+		patternPrefix := strings.Split(rule.Pattern, "/")[0]
+		matched, err := path.Match(patternPrefix, directoryPrefix)
+		if err != nil || matched {
+			return true
 		}
 	}
-	if strings.HasPrefix(name, pattern+"/") {
+	return false
+}
+
+func ruleMatches(rule Rule, name string, isDir bool) bool {
+	if rule.expr.MatchString(name) {
 		return true
 	}
+	parts := strings.Split(name, "/")
+	limit := len(parts)
+	if !isDir && limit > 0 {
+		limit--
+	}
+	for i := 1; i <= limit; i++ {
+		parent := strings.Join(parts[:i], "/")
+		if rule.expr.MatchString(parent) {
+			return true
+		}
+	}
 	return false
+}
+
+func compilePattern(pattern string) (*regexp.Regexp, error) {
+	var output strings.Builder
+	output.WriteString("^")
+	runes := []rune(pattern)
+	for i := 0; i < len(runes); i++ {
+		switch runes[i] {
+		case '*':
+			if i+1 < len(runes) && runes[i+1] == '*' {
+				i++
+				if i+1 < len(runes) && runes[i+1] == '/' {
+					i++
+					output.WriteString("(?:.*/)?")
+				} else {
+					output.WriteString(".*")
+				}
+			} else {
+				output.WriteString("[^/]*")
+			}
+		case '?':
+			output.WriteString("[^/]")
+		case '[':
+			end := i + 1
+			for end < len(runes) && runes[end] != ']' {
+				end++
+			}
+			if end == len(runes) {
+				return nil, fmt.Errorf("unterminated character class")
+			}
+			class := string(runes[i+1 : end])
+			if strings.HasPrefix(class, "!") {
+				class = "^" + class[1:]
+			}
+			output.WriteString("[")
+			output.WriteString(class)
+			output.WriteString("]")
+			i = end
+		case '\\':
+			if i+1 < len(runes) {
+				i++
+				output.WriteString(regexp.QuoteMeta(string(runes[i])))
+			} else {
+				output.WriteString("\\\\")
+			}
+		default:
+			output.WriteString(regexp.QuoteMeta(string(runes[i])))
+		}
+	}
+	output.WriteString("$")
+	return regexp.Compile(output.String())
 }

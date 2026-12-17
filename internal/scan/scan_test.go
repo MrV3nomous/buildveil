@@ -25,8 +25,8 @@ func TestRunScansIncludedFilesAndSkipsIgnoredFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Findings) != 1 || result.Findings[0].Path != "visible.txt" {
-		t.Fatalf("unexpected result: %#v", result)
+	if countFindings(result, "github-token", "visible.txt") != 1 {
+		t.Fatalf("unexpected result: %#v", result.Findings)
 	}
 }
 
@@ -71,7 +71,7 @@ func TestDockerfileSpecificIgnoreFileOverridesRootIgnore(t *testing.T) {
 	if result.IgnoreFile != "Dockerfile.dockerignore" {
 		t.Fatalf("unexpected ignore file: %s", result.IgnoreFile)
 	}
-	if len(result.Findings) != 1 || result.Findings[0].Path != "visible.txt" {
+	if countFindings(result, "github-token", "visible.txt") != 1 {
 		t.Fatalf("unexpected result: %#v", result.Findings)
 	}
 }
@@ -88,7 +88,7 @@ func TestDockerfileIsScannedSeparatelyFromContextRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Findings) != 1 || result.Findings[0].Path != "Dockerfile" {
+	if countFindings(result, "github-token", "Dockerfile") != 1 {
 		t.Fatalf("unexpected result: %#v", result.Findings)
 	}
 }
@@ -101,7 +101,7 @@ func TestIgnoredDirectoryIsNotTraversed(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "private"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, ".dockerignore"), []byte("private\n!private/keep.txt\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".dockerignore"), []byte("private\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "private", "keep.txt"), []byte("TOKEN=ghp_"+strings.Repeat("x", 36)), 0600); err != nil {
@@ -111,8 +111,43 @@ func TestIgnoredDirectoryIsNotTraversed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Findings) != 0 {
-		t.Fatalf("ignored directory was traversed: %#v", result.Findings)
+	if countFindings(result, "github-token", "private/keep.txt") != 0 {
+		t.Fatalf("ignored directory content was scanned: %#v", result.Findings)
+	}
+	for _, item := range result.Files {
+		if item.Path == "private/keep.txt" {
+			t.Fatal("ignored directory was traversed despite having no negation rules")
+		}
+	}
+	if result.Summary.DirectoriesPruned != 1 {
+		t.Fatalf("expected the ignored directory to be pruned, got %#v", result.Summary)
+	}
+}
+
+func TestRunCanonicalizesSymlinkedAncestorOfContextRoot(t *testing.T) {
+	physicalParent := t.TempDir()
+	project := filepath.Join(physicalParent, "project")
+	if err := os.Mkdir(project, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "app.txt"), []byte("safe\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	aliasParent := filepath.Join(t.TempDir(), "parent-alias")
+	if err := os.Symlink(physicalParent, aliasParent); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	aliasedRoot := filepath.Join(aliasParent, "project")
+	result, err := Run(Options{Root: aliasedRoot, ContextOnly: true, MaxFileBytes: 1024})
+	if err != nil {
+		t.Fatalf("parent alias should be resolved before scanning: %v", err)
+	}
+	resolved, err := filepath.EvalSymlinks(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Root != resolved {
+		t.Fatalf("expected canonical root %q, got %q", resolved, result.Root)
 	}
 }
 
@@ -128,4 +163,34 @@ func TestDockerfileSymlinkIsRejected(t *testing.T) {
 	if _, err := Run(Options{Root: root, Dockerfile: "Dockerfile", MaxFileBytes: 1024}); err == nil {
 		t.Fatal("expected symlink Dockerfile to be rejected")
 	}
+}
+
+func countFindings(result Result, rule string, path string) int {
+	count := 0
+	for _, finding := range result.Findings {
+		if finding.Rule == rule && finding.Path == path {
+			count++
+		}
+	}
+	return count
+}
+
+func TestSelectedDockerfileInventoryEntryIsMarkedInspected(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "Dockerfile"), []byte("FROM scratch\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Run(Options{Root: root, Dockerfile: "Dockerfile", MaxFileBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range result.Files {
+		if entry.Path == "Dockerfile" {
+			if !entry.Inspected {
+				t.Fatal("selected Dockerfile is scanned but inventory entry is not marked inspected")
+			}
+			return
+		}
+	}
+	t.Fatal("selected Dockerfile is missing from the inventory")
 }

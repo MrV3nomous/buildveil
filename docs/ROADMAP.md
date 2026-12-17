@@ -1,54 +1,58 @@
 # Engineering roadmap
 
-Buildveil is being developed in three deliberate stages. A feature is considered complete only after its behavior is specified, tested against a relevant reference implementation or conformance corpus, and documented with its limitations.
+Feature parity is a release gate, not a marketing claim. Each row below is complete only when its implementation, reference tests, integration tests, documentation and supported-platform behavior have been verified.
 
 ## Stage 1: competitive parity and correctness
 
-| Capability | Current status | Completion requirement |
+| Capability | 0.2.0 status | Remaining completion gate |
 |---|---|---|
-| Build-context file selection | Partial | Match Docker's effective context contents, including edge cases |
-| `.dockerignore` semantics | Partial | Pass Moby patternmatcher conformance tests |
-| Dockerfile-specific ignore files | Basic precedence | Validate precedence and path semantics against Docker |
-| Included and excluded file inventory | Partial | Explain each decision and expose stable machine-readable output |
-| File and directory size accounting | Not implemented | Correct accounting for nested, ignored and sparse files |
-| Sensitive filename detection | Basic | Expand coverage, test false positives and configurable policy |
-| Secret content detection | Basic | Broader tested patterns, entropy support and redaction guarantees |
-| Dockerfile `COPY` and `ADD` analysis | Not implemented | Resolve source paths, globs, stages and context boundaries correctly |
-| Compose contexts | Not implemented | Resolve Compose files, interpolation and multiple build contexts |
-| Multiple contexts | Not implemented | Model named contexts and additional build inputs |
-| JSON output | Implemented | Version and document the schema |
-| SARIF output | Basic | Validate against the SARIF schema and GitHub code scanning |
-| GitHub annotations | Not implemented | Correct workflow-command escaping and annotation limits |
-| CI failure policies | Basic strict mode | Configurable severity thresholds and policy evaluation |
-| Baselines and suppressions | Not implemented | Stable fingerprints, expiry and auditable suppression behavior |
-| Safe automatic fixes | Not implemented | Dry-run first, semantic validation and explicit user approval |
-| Cross-platform behavior | CI configured | Run full behavior tests on all supported operating systems |
+| Context inventory and logical byte accounting | Implemented | Validate edge cases against actual Docker/BuildKit context packaging, including sparse files, metadata and symlinks |
+| `.dockerignore` matching | Partial | Pass upstream Moby `patternmatcher` conformance/differential suite on Linux, macOS and Windows |
+| Dockerfile-specific ignore selection | Implemented precedence | Verify nested Dockerfile/context combinations against Docker |
+| Rule explanations | Implemented | Differential tests for all path and ancestor decisions |
+| Unused/shadowed ignore diagnostics | Basic | Broaden semantic diagnostics and false-positive tests |
+| Context budgets and largest paths | Implemented | Compare logical accounting against Docker reference fixtures |
+| Content-based secret scanning | Implemented, finite patterns | Expand rule corpus; differential test with realistic benign/secret fixtures; evaluate Gitleaks/Trivy coverage |
+| Incomplete-scan reporting | Implemented for known skipped entries | Add race/change detection and broader filesystem error tests |
+| Dockerfile `COPY`/`ADD` checks | Common forms | Parse full Dockerfile/BuildKit grammar and validate stage, glob, flag, heredoc and context-boundary cases |
+| Compose contexts and overlays | Local contexts and inline Dockerfiles | Test the full Compose specification, interpolation, Bake integration and every additional-context form |
+| Git/Docker/npm drift | Basic local integration | Complete Git ignore-rule diagnostics and test npm workspace/package edge cases |
+| Policy, suppression and baselines | Implemented basic JSON policy and fingerprints | Add expiry, ownership, auditability, policy versioning and schema validation |
+| Safe remediation | Preview and apply suggested ignore entries | Prove impact against Docker; stronger rollback, conflict and approval handling |
+| SARIF and GitHub annotations | Implemented basic formats | Validate with official SARIF schema and GitHub code-scanning ingestion; escape/truncation conformance tests |
+| Hadolint and Buildx | Optional external adapters | E2E runs against pinned tool versions on all supported OSs |
+| Trivy, Dockle, Scout, dive, DockSec, DockerDNA and Docker Doctor | Optional external adapters or CLI pass-through | E2E runs against pinned versions, real image fixtures and output-version compatibility matrix; CLI pass-through is not a native implementation |
+| SBOM generation | Syft/Trivy/Scout adapters | Validate CycloneDX/SPDX schemas and semantic package completeness |
+| HTML report | Self-contained report | Accessibility, large-inventory performance and richer interactive editing/preview |
+| IDE interface | VS Code extension source and VSIX package implemented | Runtime-test in the extension host, add integration tests and verify supported VS Code/remote workspaces |
+| AI explanations/remediation | Opt-in Ollama, OpenAI, Anthropic and Google Gemini advisory generation | Add provider-version compatibility tests, offline guidance fixtures and user-configurable prompt templates; retain human approval |
+| Public API | Go API and JavaScript/TypeScript SDK | Stable documented API and semver compatibility tests |
+| Cross-platform runtime | CI configured; Linux runtime tested here | Execute integration suite on Windows and macOS, not only cross-build |
 
 ## Stage 2: measured performance
 
-The target is at least 4x improvement on selected, published benchmark workloads after Stage 1 correctness is established. It is not a claim about every workload or detection accuracy.
+The target is at least 4x improvement on selected, published workloads after Stage 1 correctness is established. It is not a claim about every workload or detection accuracy.
 
-Benchmarks will record cold and warm runtime, files per second, bytes per second, peak resident memory, CPU time and startup overhead. Workloads will include small services, large monorepos, deeply nested trees, ignored dependency directories, large files and high file counts. Every optimization must preserve the conformance and security test suite.
-
-Likely optimization areas include bounded parallel scanning, compiled and reused detection patterns, allocation reduction, directory traversal, streaming and incremental cache design. No optimization is accepted solely because it improves a synthetic microbenchmark.
+Benchmarks will record cold and warm runtime, files per second, bytes per second, peak resident memory, CPU time and startup overhead. Workloads will include small services, large monorepos, deeply nested trees, ignored dependency directories, large files, Compose projects and high file counts. Every optimization must preserve the conformance and security suite.
 
 ## Stage 3: five differentiators
 
-These are product hypotheses, not claims of uniqueness. Each will be checked against the market before implementation and described as differentiated only when evidence supports it.
+These remain product hypotheses until the market is audited again and evidence supports differentiation.
 
-1. **Build Context Security Simulation** — a precise, explainable view of files and metadata presented to the builder, including risk and provenance.
-2. **Ignore Rule Impact Simulator** — preview proposed ignore changes and prove which required build inputs would be excluded before applying a fix.
-3. **Build Context Regression Protection** — compare trusted baselines and flag newly introduced credentials, unexpected files and context growth.
-4. **Secret Exposure Remediation Engine** — recommend context ignores, BuildKit secret mounts or runtime secret injection based on where a value is used; never rewrite files without approval.
-5. **Build Context Policy Engine** — reusable local and organization policy for forbidden files, secret classes, context budgets and approved build inputs.
+1. Build-context security simulation with file provenance and build-stage reachability.
+2. Secret-to-build-stage tracing and exposure-path analysis.
+3. Ignore impact simulation that checks inclusion, secret exposure and Dockerfile build breakage before editing.
+4. Context regression protection across commits, branches and trusted release baselines.
+5. Evidence-backed remediation recommendations for ignore rules, BuildKit secret mounts and runtime secret injection.
 
 ## Engineering gates
 
 - No raw secret values in output, logs, diagnostics or telemetry.
-- No silent success after an incomplete filesystem walk.
+- No clean status after an incomplete scan without a visible incomplete marker and non-zero policy option.
 - Deterministic machine-readable output where ordering is meaningful.
 - Regression tests for every fixed defect.
 - Docker behavior checked against upstream reference behavior.
+- External tools pinned and exercised in CI integration jobs.
 - Reproducible benchmarks before performance claims.
 - Explicit limitations and threat model in user-facing documentation.
-- Small dependency footprint and cross-platform release artifacts.
+- Dependency and licence review for every dependency or vendored implementation.
