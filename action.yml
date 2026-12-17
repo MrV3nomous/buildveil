@@ -2,7 +2,7 @@ name: Buildveil
 description: Audit Docker build inputs for exposed credentials, unsafe paths and context regressions
 inputs:
   version:
-    description: Buildveil release tag to install
+    description: Buildveil release tag or full commit SHA to install
     required: false
     default: v0.2.3
   context:
@@ -36,7 +36,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-go@v7
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
       with:
         go-version: ${{ inputs.go-version }}
         cache: false
@@ -51,8 +51,8 @@ runs:
         BUILDVEIL_REPORT_PATH: ${{ inputs.report-path }}
       run: |
         set -euo pipefail
-        if [[ ! "$BUILDVEIL_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-          echo "Buildveil version must be a semantic version tag such as v0.2.3." >&2
+        if [[ ! "$BUILDVEIL_VERSION" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?|[0-9a-f]{40})$ ]]; then
+          echo "Buildveil version must be a semantic version tag such as v0.2.3 or a full 40-character commit SHA." >&2
           exit 2
         fi
         if [[ -z "$BUILDVEIL_CONTEXT" || "$BUILDVEIL_CONTEXT" == -* || "$BUILDVEIL_CONTEXT" == /* || "$BUILDVEIL_CONTEXT" == *$'\n'* || "$BUILDVEIL_CONTEXT" == *$'\r'* || "$BUILDVEIL_CONTEXT" == *'\'* || "$BUILDVEIL_CONTEXT" =~ ^[A-Za-z]: ]]; then

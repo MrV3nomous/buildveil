@@ -1,0 +1,118 @@
+name: Product integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-buildkit-compose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Verify Docker toolchain
+        run: |
+          docker version
+          docker compose version
+          docker buildx version
+      - name: Exercise Buildveil Buildx check and a real image build
+        shell: bash
+        run: |
+          set -euo pipefail
+          context="$RUNNER_TEMP/buildveil-buildx-context"
+          mkdir -p "$context"
+          printf 'FROM scratch\nCOPY message.txt /message.txt\n' > "$context/Dockerfile"
+          printf 'Buildveil integration fixture\n' > "$context/message.txt"
+          printf '.git\n' > "$context/.dockerignore"
+
+          go run ./cmd/buildveil dockerfile lint "$context" --buildx --fail-on none --format json > "$RUNNER_TEMP/buildveil-buildx-report.json"
+          jq -e '.schema_version == "1.0"' "$RUNNER_TEMP/buildveil-buildx-report.json"
+
+          docker buildx build --load --tag buildveil-integration:ci "$context"
+          docker image inspect buildveil-integration:ci >/dev/null
+      - name: Exercise real Docker Compose resolution and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/buildveil-compose-project"
+          mkdir -p "$project/app"
+          printf 'FROM scratch\nCOPY message.txt /message.txt\n' > "$project/app/Dockerfile"
+          printf 'Compose integration fixture\n' > "$project/app/message.txt"
+          printf '.git\n' > "$project/app/.dockerignore"
+          cat > "$project/compose.yaml" <<'YAML'
+          services:
+            app:
+              build:
+                context: ./app
+                dockerfile: Dockerfile
+          YAML
+
+          go run ./cmd/buildveil compose "$project" --file compose.yaml --fail-on none --format json > "$RUNNER_TEMP/buildveil-compose-report.json"
+          jq -e '.schema_version == "1.0" and (.services | length == 1) and .services[0].name == "app"' "$RUNNER_TEMP/buildveil-compose-report.json"
+
+          docker compose --project-name buildveil-integration --file "$project/compose.yaml" build --no-cache
+
+  action-smoke:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Create a separate consumer build context
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .ci-action-fixture
+          printf 'FROM scratch\nCOPY message.txt /message.txt\n' > .ci-action-fixture/Dockerfile
+          printf 'Composite Action integration fixture\n' > .ci-action-fixture/message.txt
+          printf '.git\n' > .ci-action-fixture/.dockerignore
+      - name: Run Buildveil as a consumer would
+        id: buildveil
+        uses: ./
+        with:
+          version: ${{ github.sha }}
+          context: .ci-action-fixture
+          fail-on: none
+          format: sarif
+          report-path: .buildveil-ci/action-smoke
+      - name: Validate the action report and output
+        shell: bash
+        env:
+          REPORT_PATH: ${{ steps.buildveil.outputs.report-path }}
+        run: |
+          set -euo pipefail
+          test "$REPORT_PATH" = ".buildveil-ci/action-smoke.sarif"
+          test -s "$REPORT_PATH"
+          jq -e '.version == "2.1.0"' "$REPORT_PATH"
+
+  goreleaser-snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history and tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Build all release archives without publishing
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --snapshot --clean
