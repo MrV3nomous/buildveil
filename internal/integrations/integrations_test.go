@@ -161,8 +161,21 @@ func TestBuildxCheckInvokesCheckWithoutBuilding(t *testing.T) {
 	if filepath.Clean(args[5]) != filepath.Clean(dockerfile) {
 		t.Fatalf("unexpected Dockerfile argument: %q", args[5])
 	}
-	if filepath.Clean(args[6]) != filepath.Clean(root) {
-		t.Fatalf("unexpected context argument: %q", args[6])
+	expectedContext, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedContext, err = filepath.Abs(expectedContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if filepath.Clean(args[6]) != filepath.Clean(expectedContext) {
+		t.Fatalf(
+			"unexpected context argument: got %q, want canonical context %q",
+			args[6],
+			expectedContext,
+		)
 	}
 }
 
