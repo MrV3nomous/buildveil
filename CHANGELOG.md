@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.3 - 2026-12-17
+
 - Added real Docker Engine, BuildKit, Compose and composite GitHub Action smoke-test workflows.
 - Added GoReleaser snapshot validation before tagged releases.
 - Pinned GitHub Actions dependencies to verified full commit SHAs.
@@ -11,8 +13,6 @@
 - Made private-file writes create missing parent directories beneath rooted handles and perform the final rename relative to the opened destination directory.
 - Raised the minimum Go version to 1.25 for root-relative atomic rename support and aligned CI, release builds and the GitHub Action default.
 - Documented filesystem limitations: `os.Root` prevents symlink escapes but does not prevent mount-point traversal or provide an immutable snapshot against concurrent in-place writes.
-
-## 0.2.3 - 2026-12-17
 
 - Fixed automatic `.dockerignore` remediation to preserve the existing LF, CRLF or CR newline convention instead of rewriting Windows files with LF.
 - Fixed insertion around a trailing newline so new ignore rules are not preceded by an artificial blank line.
