@@ -1,0 +1,326 @@
+﻿# Buildveil v1.0 Completion Checklist
+
+This document defines the engineering and product-readiness gates for Buildveil 1.0.
+
+The objective is not feature parity with every Docker security product. The objective is to make Buildveil's declared capabilities dependable, secure, testable, documented and usable by independent developers.
+
+A capability is not complete merely because its command exists or its unit tests pass. Completion requires evidence appropriate to the capability.
+
+## Status rules
+
+- [ ] Not completed.
+- [x] Completed with recorded evidence.
+- PARTIAL: implementation exists, but one or more important validation gates remain.
+- BLOCKED: cannot be completed until a dependency or design decision is resolved.
+- OUT OF SCOPE: deliberately not part of Buildveil 1.0.
+
+Do not mark a gate complete based on an assumption. Record the test, environment and result in the relevant section or linked issue.
+
+---
+
+## 0. Existing v0.2.3 baseline
+
+These are already completed and must not be unnecessarily repeated.
+
+- [x] v0.2.3 published as a GitHub Release.
+- [x] Six release archives and checksums published.
+- [x] Go tests, vet and cross-platform builds passed in CI on Linux, macOS and Windows.
+- [x] Go race-detector workflow passed.
+- [x] JavaScript SDK checks and tests passed in CI.
+- [x] VS Code extension static checks and existing tests passed in CI.
+- [x] Real Docker Buildx checks and image build exercised in integration CI.
+- [x] Real Docker Compose resolution and build exercised in integration CI.
+- [x] Repository-local composite GitHub Action smoke test passed.
+- [x] GoReleaser snapshot validation passed.
+- [x] Windows AMD64 release archive downloaded and SHA-256 verified.
+- [x] Published Windows AMD64 binary version, help, real context scanning, secret redaction and severity exit-code behaviour manually verified.
+
+These checks establish a good release baseline. They do not close the independent-consumer, full compatibility or all-platform runtime gates below.
+
+---
+
+## 1. P0 — Core scanner correctness and security
+
+These are release-blocking. Buildveil must not misrepresent what enters a Docker build.
+
+### 1.1 Docker ignore compatibility
+
+- [ ] Build a differential test suite against Moby's Docker ignore pattern matcher.
+- [ ] Cover ordered rules, negation, directory matching, root-relative paths, leading/trailing slashes, wildcards, double-star patterns, character classes, comments and whitespace.
+- [ ] Cover BOM, LF, CRLF and other supported newline cases.
+- [ ] Cover Dockerfile-specific ignore-file precedence.
+- [ ] Cover nested contexts and multiple Dockerfiles.
+- [ ] Compare the effective included/excluded path set, not just individual pattern results.
+- [ ] Run the differential suite on Linux, macOS and Windows.
+- [ ] Document any deliberate compatibility differences.
+
+**Exit criterion:** every supported behaviour in the declared compatibility scope agrees with the reference implementation. Unsupported cases must be explicit; they must not silently produce a confident but incorrect inventory.
+
+### 1.2 Build-context inventory correctness
+
+- [ ] Create representative fixtures for ordinary applications, monorepos, nested build contexts and large directory trees.
+- [ ] Compare Buildveil's inventory and ignore decisions with real Docker/BuildKit behaviour where observable.
+- [ ] Verify included/excluded file counts and logical byte accounting.
+- [ ] Verify Dockerfile-specific ignore-file selection.
+- [ ] Verify unreadable, oversized, symlinked and unsupported entries produce accurate diagnostics.
+- [ ] Verify incomplete scans cannot be mistaken for complete scans.
+- [ ] Verify configured file-count, context-size and per-file limits.
+- [ ] Document the difference between logical inventory size and actual bytes transferred to a builder.
+
+**Exit criterion:** inventories are reproducible against the reference fixtures, and uncertainty or incomplete inspection is clearly reported.
+
+### 1.3 Dockerfile COPY and ADD analysis
+
+- [ ] Define the exact Dockerfile grammar and flag coverage supported by Buildveil.
+- [ ] Test shell-form and JSON-form instructions.
+- [ ] Test multiple sources, wildcards and directory copies.
+- [ ] Test supported flags and variable expansion.
+- [ ] Test stage references and named build contexts.
+- [ ] Test remote ADD sources and other non-local sources.
+- [ ] Test escape directives, continuations and heredocs.
+- [ ] Test excluded, missing and parent-directory sources.
+- [ ] Differentially validate supported cases against actual BuildKit behaviour.
+- [ ] Ensure unsupported or ambiguous instructions are reported as unresolved rather than incorrectly classified as safe.
+
+**Exit criterion:** supported source-resolution cases agree with BuildKit fixtures. The documentation accurately describes unsupported syntax.
+
+### 1.4 Filesystem and scan-boundary security
+
+- [ ] Retain rooted filesystem access for context traversal and file reads.
+- [ ] Test symlink escapes, replacement races and unsupported filesystem entries.
+- [ ] Test concurrent file and directory mutation.
+- [ ] Test private temporary-file creation and cleanup.
+- [ ] Test rooted remediation writes and atomic rename behaviour.
+- [ ] Run relevant filesystem security tests on Windows and Unix platforms.
+- [ ] Document mount-point traversal and concurrent in-place mutation limitations.
+- [ ] Ensure a failed or incomplete safety check never silently becomes a successful complete scan.
+
+**Exit criterion:** supported filesystem operations remain contained within the intended root, and documented limitations are not presented as protections.
+
+### 1.5 Secret detection and redaction
+
+- [ ] Maintain positive and negative test fixtures for every supported detector.
+- [ ] Test credential assignments, access-key patterns, private-key headers, bearer tokens, JWT-like values and entropy candidates.
+- [ ] Test multiline content, NUL separators, encoding edge cases and large files.
+- [ ] Test false-positive-prone examples such as templates and placeholders.
+- [ ] Verify matched secret values never appear in normal text, JSON, SARIF, Markdown, HTML, GitHub annotations, logs or errors.
+- [ ] Verify baselines and suppressions never expose matched content.
+- [ ] Document detection as heuristic, not proof that a context contains no secrets.
+
+**Exit criterion:** all report surfaces preserve redaction, known detector fixtures behave as intended, and the product makes no guarantee of detecting every credential.
+
+### 1.6 Policy and CI enforcement
+
+- [ ] Test every severity threshold and its process exit code.
+- [ ] Test strict mode, policy configuration, invalid configuration and unknown fields.
+- [ ] Test baselines, stable fingerprints and suppressions.
+- [ ] Verify suppressed findings are reported consistently across text and machine-readable formats.
+- [ ] Verify remediation does not silently bypass configured policy.
+- [ ] Test incomplete scans and tool failures in CI scenarios.
+- [ ] Document exit-code and failure-threshold behaviour.
+
+**Exit criterion:** policy decisions and process exit codes are deterministic and consistent across supported commands and platforms.
+
+---
+
+## 2. P1 — Reports, Compose and security integrations
+
+### 2.1 Report format validation
+
+- [ ] Validate SARIF output against the official SARIF 2.1.0 schema.
+- [ ] Upload an actual Buildveil SARIF report to GitHub Code Scanning in a controlled test repository.
+- [ ] Validate JSON report structure and schema-version behaviour.
+- [ ] Test Markdown and HTML output with special characters, paths and redacted findings.
+- [ ] Test GitHub annotation escaping and multiline content.
+- [ ] Verify report output is preserved when a configured failure threshold is reached.
+- [ ] Decide and document the compatibility policy for public report schemas.
+
+**Exit criterion:** supported formats validate, and SARIF is accepted by GitHub Code Scanning.
+
+### 2.2 Compose correctness
+
+- [ ] Test multiple Compose files and overlay precedence.
+- [ ] Test environment interpolation and variable precedence.
+- [ ] Test relative and absolute build contexts.
+- [ ] Test inline Dockerfiles and additional named contexts.
+- [ ] Test build arguments containing secret-like values.
+- [ ] Test unsupported, remote and service-based contexts.
+- [ ] Verify Compose failures and malformed output fail closed.
+- [ ] Test against pinned real Docker Compose versions.
+
+**Exit criterion:** supported Compose cases match the resolved configuration from the actual Compose CLI. Skipped or unresolved contexts are clearly identified.
+
+### 2.3 External scanner integrations
+
+Test the actual upstream executables, not only mocked command output.
+
+- [ ] Trivy filesystem/context scanning.
+- [ ] Trivy image scanning.
+- [ ] Dockle image checks.
+- [ ] Docker Scout vulnerability and SBOM workflows.
+- [ ] dive image efficiency checks.
+- [ ] Hadolint Dockerfile linting.
+- [ ] Docker Buildx checks.
+- [ ] Syft SBOM generation.
+- [ ] Controlled CLI pass-through for DockSec, DockerDNA and Docker Doctor.
+
+For each supported integration:
+
+- [ ] Pin a tested upstream version in reproducible tests.
+- [ ] Test successful execution and representative findings.
+- [ ] Test unavailable executables and configuration failures.
+- [ ] Test timeouts and excessive output.
+- [ ] Test malformed successful output.
+- [ ] Verify exit-status propagation.
+- [ ] Verify report normalization does not invent or silently discard important information.
+- [ ] Document external installation, licensing, authentication and network requirements.
+
+**Exit criterion:** each advertised adapter has at least one real-tool integration test and predictable failure behaviour. Anything not tested must be labelled accordingly.
+
+### 2.4 SBOM validation
+
+- [ ] Validate CycloneDX JSON against its official schema.
+- [ ] Validate SPDX JSON against its official schema.
+- [ ] Use representative fixtures with known packages and dependencies.
+- [ ] Compare generated package inventories with the source image or filesystem fixture.
+- [ ] Verify tool selection, unsupported formats and malformed output handling.
+- [ ] Document that valid syntax does not prove complete package discovery.
+
+**Exit criterion:** supported SBOM formats pass official schema validation and representative package-inventory checks.
+
+---
+
+## 3. P1 — Public interfaces and developer experience
+
+### 3.1 Go API
+
+- [ ] Create a standalone consumer project that imports the published Go package.
+- [ ] Test public API usage without importing internal packages.
+- [ ] Test success, cancellation, invalid input and error handling.
+- [ ] Document API stability and compatibility guarantees.
+- [ ] Verify versioned module installation and usage.
+
+### 3.2 JavaScript and TypeScript SDK
+
+- [ ] Install the published SDK in a separate Node.js project.
+- [ ] Test supported Node.js versions.
+- [ ] Test JavaScript imports and TypeScript declarations.
+- [ ] Test executable discovery and invocation.
+- [ ] Test structured results, errors, cancellation and unsupported platforms.
+- [ ] Document compatibility guarantees and installation requirements.
+
+### 3.3 GitHub composite Action
+
+- [ ] Test `MrV3nomous/buildveil@v0.2.3` from an independent consumer repository.
+- [ ] Verify installation from the published tag.
+- [ ] Test context, Dockerfile, severity threshold and report-path inputs.
+- [ ] Test GitHub annotations.
+- [ ] Test SARIF output and upload permissions.
+- [ ] Test failing findings and preserved outputs.
+- [ ] Document permissions and recommended version-pinning practices.
+
+### 3.4 VS Code extension
+
+- [ ] Launch the extension in a real VS Code extension host.
+- [ ] Test executable discovery and custom executable configuration.
+- [ ] Test the context explorer and searchable inventory.
+- [ ] Test security findings and Dockerfile source checks.
+- [ ] Test unsaved `.dockerignore` preview without modifying the project.
+- [ ] Test missing executables, invalid contexts and scanner failures.
+- [ ] Package and install the generated VSIX.
+- [ ] Decide whether to publish to the VS Code Marketplace.
+- [ ] Document installation and supported VS Code versions.
+
+### 3.5 User-facing errors and first-run experience
+
+- [ ] Replace misleading low-level errors with actionable user-facing messages.
+- [ ] Ensure missing Dockerfiles are reported distinctly from unsafe filesystem entries.
+- [ ] Review invalid context, permissions, missing tools and malformed configuration errors.
+- [ ] Verify command help and examples against actual CLI behaviour.
+- [ ] Ensure a new developer can complete a first scan using only the README.
+- [ ] Clearly explain skipped integrations and incomplete results.
+
+**Exit criterion:** independently usable public interfaces, predictable errors and a verified first-run experience.
+
+---
+
+## 4. P1 — Cross-platform distribution
+
+- [x] Windows AMD64: published archive, checksum, version, help, scan and exit-code smoke tests passed.
+- [ ] Windows ARM64: runtime validation on native or supported emulated hardware.
+- [ ] Linux AMD64: download, checksum, version, help and scan.
+- [ ] Linux ARM64: runtime validation on native or supported emulated hardware.
+- [ ] macOS AMD64: download, checksum, version, help and scan.
+- [ ] macOS ARM64: download, checksum, version, help and scan.
+- [ ] Verify archive contents include required documentation and license files.
+- [ ] Verify each published checksum.
+- [ ] Verify release metadata and version strings.
+- [ ] Verify clean installation and upgrade instructions.
+- [ ] Verify release automation publishes the expected assets on a fresh tag.
+
+**Exit criterion:** every published target has a documented runtime result. Cross-compilation alone does not count as runtime validation.
+
+---
+
+## 5. P2 — Product scope and documentation
+
+- [ ] Review README installation instructions from a clean machine.
+- [ ] Review every documented CLI example.
+- [ ] Clearly separate native Buildveil features from external-tool adapters.
+- [ ] Document supported Docker and BuildKit compatibility boundaries.
+- [ ] Document remote-context limitations.
+- [ ] Document secret-detection limitations.
+- [ ] Document filesystem and snapshot limitations.
+- [ ] Document report and public API compatibility policies.
+- [ ] Review SECURITY.md and vulnerability-reporting instructions.
+- [ ] Review license and third-party dependency notices.
+- [ ] Update the competitive parity register to reflect actual completed evidence.
+- [ ] Ensure no unsupported security guarantee or unverified feature claim remains.
+
+---
+
+## 6. Explicit v1.0 non-goals
+
+These features are not required to declare Buildveil 1.0 complete:
+
+- Container runtime and host-security auditing.
+- An organisation-wide hosted policy-management service.
+- Native reimplementation of Trivy, Dockle, Syft, Docker Scout or other upstream products.
+- VEX and complete vulnerability lifecycle management.
+- Registry provenance, signature verification and a comprehensive supply-chain trust score.
+- Full parity with every feature of adjacent commercial security platforms.
+
+These may be considered in future releases. Their absence must not be hidden when describing the product.
+
+---
+
+## 7. Final v1.0 release gate
+
+Buildveil 1.0 may be declared ready only when:
+
+- [ ] All P0 core correctness and security gates pass.
+- [ ] Supported report formats pass their relevant validation.
+- [ ] Advertised integrations have documented real-tool test evidence.
+- [ ] SBOM formats meet their declared validation scope.
+- [ ] Go and JavaScript public APIs have independent consumer tests.
+- [ ] GitHub Action has passed an independent consumer test.
+- [ ] VS Code extension has passed extension-host runtime tests.
+- [ ] All six published platform/architecture targets have runtime evidence.
+- [ ] README and security documentation accurately reflect delivered behaviour.
+- [ ] Competitive parity register has been updated.
+- [ ] All known limitations and non-goals are documented.
+- [ ] Final release CI and product integration workflows pass on the release commit.
+- [ ] Release artifacts and checksums are independently verified.
+
+## Release discipline
+
+1. Do not add major features merely to fill the time between releases.
+2. Fix correctness and security issues before expanding scope.
+3. Every completed gate must link to reproducible evidence.
+4. Do not claim full Docker compatibility without differential evidence.
+5. Do not claim an external integration is fully validated because a mock test passes.
+6. Do not equate successful compilation with runtime validation.
+7. Keep the v0.2.x release stable while preparing v1.0.
+8. Update this document whenever a gate is completed, deferred or deliberately removed.
+
+**Definition of done:** Buildveil 1.0 is a dependable, independently verifiable Docker build-input security tool whose advertised capabilities and limitations match its actual behaviour.
