@@ -105,6 +105,13 @@ type Result struct {
 }
 
 func Run(options Options) (Result, error) {
+	return runWithInventoryLimit(options, maxInventoryEntries)
+}
+
+func runWithInventoryLimit(options Options, inventoryEntryLimit int) (Result, error) {
+	if inventoryEntryLimit <= 0 {
+		return Result{}, fmt.Errorf("inventory entry limit must be greater than zero")
+	}
 	if options.Root == "" {
 		options.Root = "."
 	}
@@ -204,7 +211,7 @@ func Run(options Options) (Result, error) {
 			dockerfileInventoryInfo = fileInfo
 		}
 		visitedEntries++
-		if visitedEntries > maxInventoryEntries {
+		if visitedEntries > inventoryEntryLimit {
 			inventoryLimitExceeded = true
 			result.Summary.Incomplete = true
 			result.Summary.ContextLimitExceeded = true
@@ -362,7 +369,7 @@ func Run(options Options) (Result, error) {
 		result.Findings = append(result.Findings, newFinding(".", 0, "context-budget-exceeded", "high", message))
 	}
 	if inventoryLimitExceeded {
-		message := fmt.Sprintf("Build-context inventory exceeded the hard limit of %d filesystem entries; remaining entries were not inspected.", maxInventoryEntries)
+		message := fmt.Sprintf("Build-context inventory exceeded the hard limit of %d filesystem entries; remaining entries were not inspected.", inventoryEntryLimit)
 		result.Findings = append(result.Findings, newFinding(".", 0, "context-entry-limit-exceeded", "high", message))
 	}
 	result.Findings = append(result.Findings, auditIgnoreRules(activeIgnore, matcher, result.Files)...)
