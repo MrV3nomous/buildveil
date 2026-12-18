@@ -4,7 +4,7 @@ inputs:
   version:
     description: Buildveil release tag or full commit SHA to install
     required: false
-    default: v0.2.3
+    default: v0.2.4
   context:
     description: Docker build context directory
     required: false
@@ -52,7 +52,7 @@ runs:
       run: |
         set -euo pipefail
         if [[ ! "$BUILDVEIL_VERSION" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?|[0-9a-f]{40})$ ]]; then
-          echo "Buildveil version must be a semantic version tag such as v0.2.3 or a full 40-character commit SHA." >&2
+          echo "Buildveil version must be a semantic version tag such as v0.2.4 or a full 40-character commit SHA." >&2
           exit 2
         fi
         if [[ -z "$BUILDVEIL_CONTEXT" || "$BUILDVEIL_CONTEXT" == -* || "$BUILDVEIL_CONTEXT" == /* || "$BUILDVEIL_CONTEXT" == *$'\n'* || "$BUILDVEIL_CONTEXT" == *$'\r'* || "$BUILDVEIL_CONTEXT" == *'\'* || "$BUILDVEIL_CONTEXT" =~ ^[A-Za-z]: ]]; then
@@ -60,7 +60,7 @@ runs:
           exit 2
         fi
         case "/$BUILDVEIL_CONTEXT/" in
-          */../*|*/./../*) echo "Build context must not escape the workspace." >&2; exit 2 ;;
+          */../*|*/./../*) echo "Build context must not escape the workspace."; exit 2 ;;
         esac
         workspace_real="$(realpath -e "$GITHUB_WORKSPACE")"
         context_candidate="$GITHUB_WORKSPACE/$BUILDVEIL_CONTEXT"
@@ -80,7 +80,7 @@ runs:
             exit 2
           fi
           case "/$BUILDVEIL_CONFIG/" in
-            */../*|*/./../*) echo "Config path must not escape the workspace." >&2; exit 2 ;;
+            */../*|*/./../*) echo "Config path must not escape the workspace."; exit 2 ;;
           esac
           config_candidate="$GITHUB_WORKSPACE/$BUILDVEIL_CONFIG"
           if [[ ! -f "$config_candidate" || -L "$config_candidate" ]]; then
@@ -111,7 +111,7 @@ runs:
             exit 2
           fi
           case "/$report_path/" in
-            */../*) echo "Report path must not escape the workspace." >&2; exit 2 ;;
+            */../*) echo "Report path must not escape the workspace."; exit 2 ;;
           esac
           case "$BUILDVEIL_FORMAT" in
             json) report_path="${report_path}.json" ;;
@@ -125,7 +125,7 @@ runs:
           report_directory="$(realpath -e "$(dirname -- "$report_path")")"
           case "$report_directory/" in
             "$workspace_real/"*) ;;
-            *) echo "Report directory resolves outside the GitHub workspace." >&2; exit 2 ;;
+            *) echo "Report directory resolves outside the workspace."; exit 2 ;;
           esac
           report_target="$report_directory/$(basename -- "$report_path")"
           if [[ -L "$report_target" || -d "$report_target" ]]; then

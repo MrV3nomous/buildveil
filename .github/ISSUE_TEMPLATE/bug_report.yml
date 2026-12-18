@@ -1,0 +1,62 @@
+name: Bug report
+description: Report a reproducible problem in Buildveil
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not include real credentials, private source code, tokens, or unredacted scan reports. For security vulnerabilities, use the private reporting guidance in SECURITY.md instead of a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: Buildveil version
+      description: Run `buildveil version`.
+      placeholder: v0.2.4
+    validations:
+      required: true
+  - type: dropdown
+    id: operating-system
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Provide the smallest sanitized example that reproduces the behavior.
+      placeholder: |
+        1. Run ...
+        2. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Relevant environment details
+      description: Include Go, Docker, BuildKit, Compose or optional tool versions when relevant. Remove private paths and credentials.
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety check
+      options:
+        - label: I have removed real secrets, credentials, private source code and sensitive paths from this report.
+          required: true

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.4 - 2026-12-18
+
 - Redacted credential-bearing Dockerfile `COPY`/`ADD` source values, remote URL user information and recognized sensitive query parameters before report serialization; removed raw `--from` references from unresolved-source reasons.
 - Content-scanned included root and Dockerfile-specific ignore metadata under the configured per-file limit; oversized metadata now makes the scan incomplete.
 - Expanded generic credential detection for quoted JSON keys, plain token/secret assignments, passphrase/passcode values and encrypted private-key headers.
@@ -23,7 +25,6 @@
 - Made private-file writes create missing parent directories beneath rooted handles and perform the final rename relative to the opened destination directory.
 - Raised the minimum Go version to 1.25 for root-relative atomic rename support and aligned CI, release builds and the GitHub Action default.
 - Documented filesystem limitations: `os.Root` prevents symlink escapes but does not prevent mount-point traversal or provide an immutable snapshot against concurrent in-place writes.
-
 - Fixed automatic `.dockerignore` remediation to preserve the existing LF, CRLF or CR newline convention instead of rewriting Windows files with LF.
 - Fixed insertion around a trailing newline so new ignore rules are not preceded by an artificial blank line.
 - Added exact-byte regression tests for CRLF and LF preservation, including a second-run no-op/idempotency check.

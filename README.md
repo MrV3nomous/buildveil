@@ -4,6 +4,8 @@
 
 Buildveil is a local-first Docker build-input and container-security workbench. It inventories local build contexts, explains Docker ignore decisions, scans included files for credential exposure, validates Dockerfile sources, audits Compose builds, compares packaging boundaries, and can orchestrate installed image-security tools.
 
+> **Public testing release — v0.2.4.** Buildveil is open for hands-on evaluation. Start with the [prebuilt downloads](https://github.com/MrV3nomous/buildveil/releases/tag/v0.2.4), try it against a non-sensitive Docker project, and share reproducible feedback through [bug reports](https://github.com/MrV3nomous/buildveil/issues/new?template=bug_report.yml) or [feature requests](https://github.com/MrV3nomous/buildveil/issues/new?template=feature_request.yml). Do not submit real credentials, private source code, or sensitive scan output.
+
 The current feature-by-feature implementation status and parity gates are tracked in [docs/COMPETITIVE_PARITY.md](docs/COMPETITIVE_PARITY.md). Buildveil is a security aid, not a proof that a build or image is safe. Its Docker ignore matcher is differentially tested against a pinned Moby `patternmatcher` v0.6.1 corpus, effective included-path-set fixtures and directory-pruning cases on Linux, macOS and Windows. This is bounded evidence, not certification against the complete Moby, Docker or BuildKit conformance suites. Several broad security capabilities are adapters around separately installed tools rather than scanners implemented inside Buildveil.
 
 ## What is in this release
@@ -65,7 +67,58 @@ These tools must be installed separately. Buildveil does not bundle them, and th
 - VS Code extension with interactive context inventory and unsaved `.dockerignore` change preview.
 - Linux, macOS and Windows build configuration; amd64 and arm64 release configuration.
 
-## Install and build
+## Install
+
+Download the archive for your operating system and CPU architecture from the [v0.2.4 release](https://github.com/MrV3nomous/buildveil/releases/tag/v0.2.4). Each release includes a SHA-256 checksum file.
+
+| Platform | Archive |
+|---|---|
+| Windows x64 | `buildveil_0.2.4_windows_amd64.zip` |
+| Windows ARM64 | `buildveil_0.2.4_windows_arm64.zip` |
+| macOS Intel | `buildveil_0.2.4_darwin_amd64.tar.gz` |
+| macOS Apple silicon | `buildveil_0.2.4_darwin_arm64.tar.gz` |
+| Linux x64 | `buildveil_0.2.4_linux_amd64.tar.gz` |
+| Linux ARM64 | `buildveil_0.2.4_linux_arm64.tar.gz` |
+
+### Windows (PowerShell, x64 example)
+
+```powershell
+$version = "0.2.4"
+$asset = "buildveil_${version}_windows_amd64.zip"
+$base = "https://github.com/MrV3nomous/buildveil/releases/download/v$version"
+
+Invoke-WebRequest -Uri "$base/$asset" -OutFile $asset
+Invoke-WebRequest -Uri "$base/checksums.txt" -OutFile "checksums.txt"
+
+$line = Get-Content .\checksums.txt | Where-Object { $_ -match ([regex]::Escape($asset) + '$') } | Select-Object -First 1
+if (-not $line) { throw "Archive checksum not found." }
+$expected = ($line -split '\s+')[0].ToLowerInvariant()
+$actual = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -ne $expected) { throw "SHA-256 checksum mismatch." }
+
+Expand-Archive -LiteralPath $asset -DestinationPath .\buildveil -Force
+.\buildveil\buildveil.exe version
+.\buildveil\buildveil.exe scan .
+```
+
+### Linux (x64 example)
+
+```sh
+version=0.2.4
+asset="buildveil_${version}_linux_amd64.tar.gz"
+base="https://github.com/MrV3nomous/buildveil/releases/download/v${version}"
+
+curl -fLO "$base/$asset"
+curl -fLO "$base/checksums.txt"
+grep -E "[[:space:]]${asset}\$" checksums.txt | sha256sum -c -
+tar -xzf "$asset"
+./buildveil version
+./buildveil scan .
+```
+
+For other platforms, select the matching archive in the table and verify it against `checksums.txt` before extracting. The release archives contain the CLI and the accompanying README, licence, changelog and security policy.
+
+### Build from source
 
 Requires Go 1.25 or newer. Filesystem access is anchored with Go’s `os.Root`; this prevents symlink escapes but does not make a concurrently modified build context an immutable snapshot.
 
@@ -209,7 +262,7 @@ buildveil version
 
 ## GitHub Action
 
-Buildveil provides a composite action. Publish the `v0.2.3` tag before consuming that version from another repository.
+Buildveil provides a composite action. Pin the published release tag in your workflow; `v0.2.4` is the current testing release.
 
 ```yaml
 name: Docker build-input security
@@ -223,7 +276,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: MrV3nomous/buildveil@v0.2.3
+      - uses: MrV3nomous/buildveil@v0.2.4
         with:
           context: .
           fail-on: high
@@ -288,7 +341,7 @@ go vet ./...
 go build -trimpath ./cmd/buildveil
 ```
 
-CI is configured for Linux, macOS and Windows. Runtime behavior has been exercised in the Linux development environment; cross-platform builds are checked separately. Release artifacts are configured for Linux, macOS and Windows on amd64 and arm64.
+CI runs Go tests, vet and builds on Linux, macOS and Windows; race tests run on Linux. Docker Engine, BuildKit and Compose end-to-end fixtures run on Linux CI. Release archives are produced for Linux, macOS and Windows on amd64 and arm64. The VS Code extension is provided as source in this repository; its extension-host behavior has not yet been qualified as part of this release.
 
 ## License
 
