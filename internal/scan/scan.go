@@ -273,9 +273,9 @@ func Run(options Options) (Result, error) {
 				last := decisions[len(decisions)-1]
 				fileEntry.Decision = &last
 			}
-			result.Summary.FilesSkipped++
-			result.Summary.Incomplete = true
 			if included {
+				result.Summary.FilesSkipped++
+				result.Summary.Incomplete = true
 				result.Summary.IncludedFiles++
 				result.Summary.IncludedBytes += fileInfo.Size()
 				includedPaths[relative] = true

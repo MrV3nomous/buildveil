@@ -73,6 +73,61 @@ func TestUnsupportedFIFOIsReportedAsIncomplete(t *testing.T) {
 	}
 }
 
+func TestIgnoredUnsupportedFIFODoesNotMakeScanIncomplete(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, ".dockerignore", "unsupported.pipe\n")
+
+	fifoPath := filepath.Join(root, "unsupported.pipe")
+	if err := syscall.Mkfifo(fifoPath, 0600); err != nil {
+		t.Skipf("cannot create FIFO on this filesystem: %v", err)
+	}
+
+	result, err := Run(Options{
+		Root:         root,
+		ContextOnly:  true,
+		MaxFileBytes: 4096,
+	})
+	if err != nil {
+		t.Fatalf("scan failed: %v", err)
+	}
+
+	var fifo *FileEntry
+	for index := range result.Files {
+		if result.Files[index].Path == "unsupported.pipe" {
+			fifo = &result.Files[index]
+			break
+		}
+	}
+
+	if fifo == nil {
+		t.Fatal("ignored FIFO is missing from the inventory")
+	}
+	if fifo.Type != "other" {
+		t.Errorf("FIFO type = %q, want other", fifo.Type)
+	}
+	if fifo.Included {
+		t.Error("FIFO should be excluded by .dockerignore")
+	}
+
+	if result.Summary.IncludedFiles != 1 {
+		t.Errorf("included entries = %d, want 1 (.dockerignore metadata)", result.Summary.IncludedFiles)
+	}
+	if result.Summary.ExcludedFiles != 1 {
+		t.Errorf("excluded entries = %d, want 1", result.Summary.ExcludedFiles)
+	}
+	if result.Summary.FilesSkipped != 0 {
+		t.Errorf("skipped entries = %d, want 0", result.Summary.FilesSkipped)
+	}
+	if result.Summary.Incomplete {
+		t.Error("an excluded unsupported entry must not make the scan incomplete")
+	}
+	if countFindings(result, "scan-skipped-nonregular", "unsupported.pipe") != 0 {
+		t.Errorf("excluded FIFO must not produce a skipped-entry finding: %#v", result.Findings)
+	}
+	if countFindings(result, "scan-incomplete", ".") != 0 {
+		t.Errorf("excluded FIFO must not produce an incomplete-scan finding: %#v", result.Findings)
+	}
+}
 func TestUnreadableIncludedFileFailsClosedWithPathAndPermission(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "unreadable.txt", "sensitive content\n")
