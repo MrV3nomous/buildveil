@@ -1,4 +1,4 @@
-﻿# Buildveil v1.0 Completion Checklist
+# Buildveil v1.0 Completion Checklist
 
 This document defines the engineering and product-readiness gates for Buildveil 1.0.
 
@@ -58,16 +58,30 @@ These are release-blocking. Buildveil must not misrepresent what enters a Docker
 
 ### 1.2 Build-context inventory correctness
 
-- [ ] Create representative fixtures for ordinary applications, monorepos, nested build contexts and large directory trees.
-- [ ] Compare Buildveil's inventory and ignore decisions with real Docker/BuildKit behaviour where observable.
-- [ ] Verify included/excluded file counts and logical byte accounting.
-- [ ] Verify Dockerfile-specific ignore-file selection.
-- [ ] Verify unreadable, oversized, symlinked and unsupported entries produce accurate diagnostics.
-- [ ] Verify incomplete scans cannot be mistaken for complete scans.
-- [ ] Verify configured file-count, context-size and per-file limits.
-- [ ] Document the difference between logical inventory size and actual bytes transferred to a builder.
+- [x] Create representative fixtures for ordinary applications, monorepos, nested build contexts and large directory trees.
+- [x] Compare Buildveil's inventory and ignore decisions with real Docker/BuildKit behaviour where observable.
+- [x] Verify included/excluded file counts and logical byte accounting.
+- [x] Verify Dockerfile-specific ignore-file selection.
+- [x] Verify unreadable, oversized, symlinked and unsupported entries produce accurate diagnostics.
+- [x] Verify incomplete scans cannot be mistaken for complete scans.
+- [x] Verify configured file-count, context-size and per-file limits.
+- [x] Document the difference between logical inventory size and actual bytes transferred to a builder.
 
 **Exit criterion:** inventories are reproducible against the reference fixtures, and uncertainty or incomplete inspection is clearly reported.
+
+**Recorded evidence — Buildveil commit 2b9cc25:**
+
+- Application, large-tree and monorepo fixtures: internal/scan/inventory_fixtures_test.go and internal/scan/inventory_monorepo_test.go.
+- Independent nested-context behaviour, Dockerfile-specific ignore precedence and metadata selection: internal/scan/ignore_precedence_test.go and internal/scan/inventory_pruning_test.go.
+- Real BuildKit comparison: .github/workflows/integration.yml exports a representative context using Docker Buildx and compares the resulting paths against both the expected fixture and Buildveil's inventory.
+- Filesystem diagnostics: internal/scan/extended_test.go and internal/scan/inventory_diagnostics_unix_test.go cover oversized files, symlinks, unreadable files, unsupported FIFO entries and excluded unsupported entries.
+- Resource boundaries: internal/scan/inventory_budget_boundary_test.go, internal/scan/inventory_entry_limit_test.go and internal/scan/inventory_depth_limit_test.go cover exact limits and stopping behaviour.
+- Reproducibility: internal/scan/inventory_reproducibility_test.go verifies byte-identical JSON for unchanged contexts.
+- Incomplete-result contracts: internal/report/incomplete_scan_test.go verifies JSON, SARIF, Text, Markdown, GitHub annotations and HTML. cmd/buildveil/incomplete_scan_exit_test.go verifies exit code 2 even with --fail-on none.
+- Logical accounting limitations are documented in README.md and the report formats, including pruned directories, metadata and the distinction from actual builder transfer bytes.
+- Cross-platform evidence: CI run [50268018972](https://github.com/MrV3nomous/buildveil/actions/runs/50268018972). Product integration run [50268019184](https://github.com/MrV3nomous/buildveil/actions/runs/50268019184). Both passed on commit 2b9cc25.
+
+**Scope note:** BuildKit parity evidence covers the committed representative fixture. It does not establish complete Docker, BuildKit or Moby compatibility; that remains subject to the separate compatibility gates.
 
 ### 1.3 Dockerfile COPY and ADD analysis
 
