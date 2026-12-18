@@ -45,16 +45,34 @@ These are release-blocking. Buildveil must not misrepresent what enters a Docker
 
 ### 1.1 Docker ignore compatibility
 
-- [ ] Build a differential test suite against Moby's Docker ignore pattern matcher.
-- [ ] Cover ordered rules, negation, directory matching, root-relative paths, leading/trailing slashes, wildcards, double-star patterns, character classes, comments and whitespace.
-- [ ] Cover BOM, LF, CRLF and other supported newline cases.
-- [ ] Cover Dockerfile-specific ignore-file precedence.
-- [ ] Cover nested contexts and multiple Dockerfiles.
-- [ ] Compare the effective included/excluded path set, not just individual pattern results.
-- [ ] Run the differential suite on Linux, macOS and Windows.
-- [ ] Document any deliberate compatibility differences.
+- [x] Build a differential test suite against Moby's Docker ignore pattern matcher.
+- [x] Cover ordered rules, negation, directory matching, root-relative paths, leading/trailing slashes, wildcards, double-star patterns, character classes, comments and whitespace.
+- [x] Cover BOM, LF, CRLF and other supported newline cases.
+- [x] Cover Dockerfile-specific ignore-file precedence.
+- [x] Cover nested contexts and multiple Dockerfiles.
+- [x] Compare the effective included/excluded path set, not just individual pattern results.
+- [x] Run the differential suite on Linux, macOS and Windows.
+- [x] Document any deliberate compatibility differences.
 
 **Exit criterion:** every supported behaviour in the declared compatibility scope agrees with the reference implementation. Unsupported cases must be explicit; they must not silently produce a confident but incorrect inventory.
+
+**Recorded evidence — Buildveil commit 83838fd; CI and Product integration both passed on this commit:**
+
+- Reference version: github.com/moby/patternmatcher v0.6.1, pinned in go.mod. The production matcher is implemented in internal/ignore/ignore.go; Moby is used as a test reference.
+- Parser and matcher differential corpus: internal/ignore/differential_test.go covers ordered rules, negation, parent-directory matching, root-relative paths, slash normalization, wildcards, **, character classes, escaped metacharacters, comments, whitespace, invalid patterns, UTF-8 BOM, LF, CRLF, mixed LF/CRLF and oversized pattern lines.
+- The same file includes a selected upstream pattern corpus and Windows-specific separator cases.
+- Effective included-path-set comparison: internal/scan/ignore_effective_set_test.go compares Buildveil's inventory with Moby's matcher.
+- Directory pruning and re-inclusion: internal/scan/ignore_pruning_test.go compares inventory decisions with Moby and verifies ignored descendants are pruned only when no applicable re-inclusion requires traversal.
+- Dockerfile-specific precedence, separate rules for multiple Dockerfiles, nested build contexts and root .dockerignore fallback: internal/scan/ignore_precedence_test.go.
+- Cross-platform execution: .github/workflows/ci.yml runs go test ./... on Ubuntu, macOS and Windows. CI run [50269744574](https://github.com/MrV3nomous/buildveil/actions/runs/50269744574) passed all five jobs on commit 83838fd; Product integration run [50269744579](https://github.com/MrV3nomous/buildveil/actions/runs/50269744579) passed all three jobs.
+
+**Declared compatibility scope and deliberate differences:**
+
+- The compatibility claim is limited to the pinned Moby v0.6.1 reference and the committed differential and inventory fixtures. This is not the complete Moby upstream conformance suite and is not certification of all Docker or BuildKit behaviour.
+- The explicitly tested newline forms are LF, CRLF and mixed LF/CRLF, with UTF-8 BOM handling. Lone-CR line endings are outside the declared scope.
+- Buildveil records the Dockerfile and selected ignore file as inventory metadata for audit visibility. Logical inventory entries and byte totals are not a byte-for-byte representation of the context transferred by a builder.
+- Ignored directories may be pruned. Descendants that were not visited are not counted as observed excluded entries; DirectoriesPruned reports the pruning. Negation analysis may conservatively traverse additional directories.
+- Real BuildKit comparison remains limited to the representative fixture documented under P0.2; no general BuildKit parity claim is made.
 
 ### 1.2 Build-context inventory correctness
 

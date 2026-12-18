@@ -4,7 +4,7 @@
 
 Buildveil is a local-first Docker build-input and container-security workbench. It inventories local build contexts, explains Docker ignore decisions, scans included files for credential exposure, validates Dockerfile sources, audits Compose builds, compares packaging boundaries, and can orchestrate installed image-security tools.
 
-The current feature-by-feature implementation status and parity gates are tracked in [docs/COMPETITIVE_PARITY.md](docs/COMPETITIVE_PARITY.md). Buildveil is a security aid, not a proof that a build or image is safe. Its own Docker ignore matcher is not yet certified against the complete Moby conformance suite. Several broad security capabilities are adapters around separately installed tools rather than scanners implemented inside Buildveil.
+The current feature-by-feature implementation status and parity gates are tracked in [docs/COMPETITIVE_PARITY.md](docs/COMPETITIVE_PARITY.md). Buildveil is a security aid, not a proof that a build or image is safe. Its Docker ignore matcher is differentially tested against a pinned Moby `patternmatcher` v0.6.1 corpus, effective included-path-set fixtures and directory-pruning cases on Linux, macOS and Windows. This is bounded evidence, not certification against the complete Moby, Docker or BuildKit conformance suites. Several broad security capabilities are adapters around separately installed tools rather than scanners implemented inside Buildveil.
 
 ## What is in this release
 
@@ -264,7 +264,7 @@ buildveil scan . --config buildveil.policy.json
 
 ## Security and correctness boundaries
 
-- The custom ignore matcher is a practical implementation, not yet a proven drop-in replacement for `moby/patternmatcher`. Complete upstream differential/conformance validation remains required.
+- The production ignore matcher is Buildveil's own implementation. It is compared with the pinned Moby `patternmatcher` v0.6.1 reference in the committed differential corpus; Moby is imported by tests only. The corpus covers LF, CRLF and mixed LF/CRLF input (including UTF-8 BOM); lone-CR line endings and cases outside the corpus are not part of the declared compatibility scope. Buildveil retains Dockerfile and selected ignore-file entries as inventory metadata and may prune ignored directory descendants. Its logical inventory is not a byte-for-byte model of the context transferred by a builder.
 - Filesystem inventory is a local logical view, not an immutable snapshot or byte-for-byte archive of every Docker/BuildKit transfer. Sparse files, concurrent modifications, symlink semantics, tar metadata, lazy transfer and builder-specific behavior can make actual transfer accounting differ.
 - Symlinks are listed but not followed or content-scanned. Their presence makes the scan incomplete. Non-regular entries are skipped and make the scan incomplete.
 - Files above `--max-file-size` are visible and make the scan incomplete. A clean result must not be interpreted as a complete content scan when `summary.incomplete` is true.
