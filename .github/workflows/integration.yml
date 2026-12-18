@@ -43,6 +43,65 @@ jobs:
 
           docker buildx build --load --tag buildveil-integration:ci "$context"
           docker image inspect buildveil-integration:ci >/dev/null
+      - name: Compare Buildveil inventory with BuildKit exported context
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          context="$RUNNER_TEMP/buildveil-context-parity"
+          actual="$RUNNER_TEMP/buildveil-buildkit-export"
+          report="$RUNNER_TEMP/buildveil-buildkit-report.json"
+          expected="$RUNNER_TEMP/buildveil-expected-paths.txt"
+          observed="$RUNNER_TEMP/buildkit-observed-paths.txt"
+          reference="$RUNNER_TEMP/buildveil-reference-paths.txt"
+
+          mkdir -p "$context/app" "$context/docs" "$context/private" "$context/nested"
+
+          printf 'FROM scratch\nCOPY . /context/\n' > "$context/Dockerfile"
+          printf 'private/\n!private/keep.txt\n*.tmp\n' > "$context/.dockerignore"
+
+          printf 'package main\n' > "$context/app/main.go"
+          printf 'BuildKit parity fixture\n' > "$context/README.md"
+          printf 'Documentation fixture\n' > "$context/docs/README.md"
+          printf 'This file must be included\n' > "$context/private/keep.txt"
+          printf 'This file must be excluded\n' > "$context/private/drop.txt"
+          printf 'temporary\n' > "$context/cache.tmp"
+          printf 'nested temporary\n' > "$context/nested/cache.tmp"
+
+          go run ./cmd/buildveil scan "$context" --fail-on none --format json > "$report"
+
+          docker buildx build \
+            --file "$context/Dockerfile" \
+            --output "type=local,dest=$actual" \
+            "$context"
+
+          test -d "$actual/context"
+
+          jq -r '
+            .files[]
+            | select(.type == "file" and .included == true and .metadata != true)
+            | .path
+          ' "$report" | LC_ALL=C sort > "$expected"
+
+          find "$actual/context" -type f -printf '%P\n' |
+            LC_ALL=C sort > "$observed"
+
+          printf '%s\n' \
+            'README.md' \
+            'app/main.go' \
+            'docs/README.md' \
+            'nested/cache.tmp' \
+            'private/keep.txt' |
+            LC_ALL=C sort > "$reference"
+
+          echo "Checking Buildveil against the fixture's expected included paths..."
+          diff -u "$reference" "$expected"
+
+          echo "Checking BuildKit's exported paths against the fixture..."
+          diff -u "$reference" "$observed"
+
+          echo "Checking Buildveil against BuildKit..."
+          diff -u "$expected" "$observed"
       - name: Exercise real Docker Compose resolution and build
         shell: bash
         run: |

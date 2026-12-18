@@ -100,8 +100,8 @@ Common options:
 | `--file` | Dockerfile path relative to context; defaults to `Dockerfile` |
 | `--format` | `text`, `json`, `sarif`, `markdown`, `html` or `github` |
 | `--max-file-size` | Maximum bytes content-scanned in an individual file |
-| `--max-context-size` | Included logical byte budget; `0` disables it |
-| `--max-files` | Included regular-file budget; `0` disables it |
+| `--max-context-size` | Maximum included logical bytes, including Dockerfile/ignore metadata; `0` disables it |
+| `--max-files` | Maximum included non-directory entries, including metadata and symlink/special entries; `0` disables it |
 | `--list` | Print `included`, `excluded` or `all` paths |
 | `--explain` | Explain every matching ignore rule for a path |
 | `--config` | Load a JSON policy file |
@@ -111,6 +111,8 @@ Common options:
 | `--dry-run` | Preview `--fix` changes without writing |
 | `--trivy` | Run the installed Trivy filesystem scanner against staged included regular files |
 | `--fail-on` | `none`, `info`, `low`, `medium`, `high` or `critical` |
+
+**Inventory accounting:** Included and excluded totals count observed non-directory entries. An ignored directory may be pruned without traversing its descendants; those unvisited descendants are therefore not included in excluded totals. Logical byte totals sum filesystem-reported entry sizes and include Dockerfile and ignore-file metadata. They are not estimates of compressed context size or actual bytes transferred to a Docker builder. `--max-files` counts included non-directory entries, including metadata and symlink/special entries.
 
 ### Compare a proposed ignore file
 
