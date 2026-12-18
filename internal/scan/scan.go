@@ -21,6 +21,7 @@ import (
 
 const (
 	maxInventoryEntries          = 250000
+	maxDirectoryDepth            = 256
 	maxFileInspectionBytes int64 = 64 << 20
 )
 
@@ -109,8 +110,15 @@ func Run(options Options) (Result, error) {
 }
 
 func runWithInventoryLimit(options Options, inventoryEntryLimit int) (Result, error) {
+	return runWithScanLimits(options, inventoryEntryLimit, maxDirectoryDepth)
+}
+
+func runWithScanLimits(options Options, inventoryEntryLimit, directoryDepthLimit int) (Result, error) {
 	if inventoryEntryLimit <= 0 {
 		return Result{}, fmt.Errorf("inventory entry limit must be greater than zero")
+	}
+	if directoryDepthLimit <= 0 {
+		return Result{}, fmt.Errorf("maximum directory depth must be greater than zero")
 	}
 	if options.Root == "" {
 		options.Root = "."
@@ -206,7 +214,7 @@ func runWithInventoryLimit(options Options, inventoryEntryLimit int) (Result, er
 	contextBudgetExceeded := false
 	inventoryLimitExceeded := false
 	visitedEntries := 0
-	walkErr := walkDirectoryBounded(rootFS, func(relative string, parentRoot *os.Root, baseName string, fileInfo os.FileInfo) error {
+	walkErr := walkDirectoryBoundedWithDepth(rootFS, directoryDepthLimit, func(relative string, parentRoot *os.Root, baseName string, fileInfo os.FileInfo) error {
 		if relative == dockerfilePath {
 			dockerfileInventoryInfo = fileInfo
 		}
@@ -513,11 +521,8 @@ func openVerifiedDirectory(parent *os.Root, name string, expected os.FileInfo) (
 	return childRoot, dirFile, opened, nil
 }
 
-func walkDirectoryBounded(root *os.Root, visit func(relative string, parent *os.Root, baseName string, info os.FileInfo) error) error {
-	const (
-		readBatchSize     = 128
-		maxDirectoryDepth = 256
-	)
+func walkDirectoryBoundedWithDepth(root *os.Root, maxDirectoryDepth int, visit func(relative string, parent *os.Root, baseName string, info os.FileInfo) error) error {
+	const readBatchSize = 128
 	type directoryFrame struct {
 		root    *os.Root
 		file    *os.File
