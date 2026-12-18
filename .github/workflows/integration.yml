@@ -58,7 +58,7 @@ jobs:
           mkdir -p "$context/app" "$context/docs" "$context/private" "$context/nested"
 
           printf 'FROM scratch\nCOPY . /context/\n' > "$context/Dockerfile"
-          printf 'private/\n!private/keep.txt\n*.tmp\n' > "$context/.dockerignore"
+          printf 'Dockerfile\n.dockerignore\nprivate/\n!private/keep.txt\n*.tmp\n' > "$context/.dockerignore"
 
           printf 'package main\n' > "$context/app/main.go"
           printf 'BuildKit parity fixture\n' > "$context/README.md"
