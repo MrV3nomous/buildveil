@@ -2,6 +2,8 @@ package report
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -157,5 +159,46 @@ func TestDockerfileSourceResolutionAppearsAcrossReports(t *testing.T) {
 	if !strings.Contains(outputs["github"], "::warning") ||
 		!strings.Contains(outputs["github"], "dockerfile-source-unchecked") {
 		t.Errorf("GitHub output must expose the unresolved source as a warning: %s", outputs["github"])
+	}
+}
+
+func TestCredentialBearingCopySourcesNeverAppearInReports(t *testing.T) {
+	root := t.TempDir()
+	dockerfile := "FROM scratch\n" +
+		"ADD https://synthetic-user:synthetic-password@registry.example/archive?access_token=short&platform=linux /tmp/archive\n" +
+		"COPY --from=registry.example/ghp_" + strings.Repeat("a", 30) + " /out /app\n"
+	if err := os.WriteFile(filepath.Join(root, "Dockerfile"), []byte(dockerfile), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := scan.Run(scan.Options{Root: root, Dockerfile: "Dockerfile", MaxFileBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs := map[string]string{
+		"text":     Text(result, ""),
+		"markdown": Markdown(result),
+		"github":   GitHub(result),
+	}
+	jsonOutput, err := JSON(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs["json"] = string(jsonOutput)
+	sarifOutput, err := SARIF(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs["sarif"] = string(sarifOutput)
+	htmlOutput, err := HTML(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs["html"] = htmlOutput
+	for name, output := range outputs {
+		for _, leaked := range []string{"synthetic-user", "synthetic-password", "access_token=short", "ghp_"} {
+			if strings.Contains(output, leaked) {
+				t.Errorf("%s report leaked credential component %q: %s", name, leaked, output)
+			}
+		}
 	}
 }

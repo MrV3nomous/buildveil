@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Redacted credential-bearing Dockerfile `COPY`/`ADD` source values, remote URL user information and recognized sensitive query parameters before report serialization; removed raw `--from` references from unresolved-source reasons.
+- Content-scanned included root and Dockerfile-specific ignore metadata under the configured per-file limit; oversized metadata now makes the scan incomplete.
+- Expanded generic credential detection for quoted JSON keys, plain token/secret assignments, passphrase/passcode values and encrypted private-key headers.
+- Made Compose inline Dockerfile unresolved source checks produce the same medium-severity finding as ordinary Dockerfile scans.
+- Fixed ignore-impact comparisons for descendants omitted by pruned directories and made `UNCHECKED` source transitions count as newly unresolved.
+- Bound CLI ignore-file remediation and required-ignore policy checks to the scan-time context and ignore-file snapshots, including content digests; added rooted replacement, permission-preservation and mutation regression tests.
+- Preserved trailing directory separators in newly suggested ignore rules while still deduplicating equivalent slash-delimited rules.
+- Changed the ignore-impact comparison's pruned-directory lookup to use indexed sets rather than scanning all pruned directories for every path.
+- Removed the SDK declaration's implicit dependency on the ambient `NodeJS` type namespace.
+
 ## 0.2.3 - 2026-12-17
 
 - Added real Docker Engine, BuildKit, Compose and composite GitHub Action smoke-test workflows.

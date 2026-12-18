@@ -5,7 +5,7 @@ export interface RunOptions {
   binaryPath?: string;
   binaryArgs?: string[];
   cwd?: string;
-  env?: NodeJS.ProcessEnv;
+  env?: Record<string, string | undefined>;
   timeout?: number;
   maxBuffer?: number;
   acceptFindings?: boolean;

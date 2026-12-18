@@ -1,6 +1,8 @@
 package remediation
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path"
@@ -66,16 +68,88 @@ func Apply(ignoreFile string, changes []Change, dryRun bool) (string, error) {
 	if err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
-	original := string(current)
+	content, additions, err := prepareIgnoreUpdate(ignoreFile, string(current), changes)
+	if err != nil {
+		return "", err
+	}
+	if additions == 0 {
+		return "No new ignore rules required.", nil
+	}
+	if dryRun {
+		return diff(ignoreFile, normalizeNewlines(string(current)), normalizeNewlines(content)), nil
+	}
+	if err := safeio.WritePrivateFile(ignoreFile, []byte(content)); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Added %d ignore rules to %s", additions, ignoreFile), nil
+}
+
+// ApplyAt applies ignore-file changes relative to the exact build-context root
+// and file snapshots captured by the scan. It rejects a replaced context root,
+// a changed or newly appeared ignore file, and symlinked path components.
+func ApplyAt(rootPath, relativeIgnore string, changes []Change, dryRun bool, expectedRoot, expectedIgnore os.FileInfo, expectedIgnoreDigest []byte) (string, error) {
+	if expectedRoot == nil {
+		return "", fmt.Errorf("the scanned build-context snapshot is unavailable; refusing an unrooted remediation write")
+	}
+	root, err := safeio.OpenDirectoryRoot(rootPath)
+	if err != nil {
+		return "", fmt.Errorf("open scanned build context for remediation: %w", err)
+	}
+	defer root.Close()
+	rootInfo, err := root.Stat(".")
+	if err != nil || !safeio.SameSnapshot(expectedRoot, rootInfo) {
+		return "", fmt.Errorf("build context changed after scanning; refusing remediation")
+	}
+
+	currentInfo, statErr := safeio.LstatBeneathNoSymlinkParents(root, relativeIgnore)
+	var original []byte
+	if expectedIgnore == nil {
+		if statErr == nil {
+			return "", fmt.Errorf("ignore file appeared after scanning; refusing remediation")
+		}
+		if !os.IsNotExist(statErr) {
+			return "", statErr
+		}
+	} else {
+		if statErr != nil || !currentInfo.Mode().IsRegular() || currentInfo.Mode()&os.ModeSymlink != 0 || !safeio.SameSnapshot(expectedIgnore, currentInfo) {
+			return "", fmt.Errorf("ignore file changed after scanning; refusing remediation")
+		}
+		original, err = safeio.ReadRegularFileAt(root, relativeIgnore, expectedIgnore, 1<<20)
+		if err != nil {
+			return "", fmt.Errorf("read scanned ignore file safely: %w", err)
+		}
+		if len(expectedIgnoreDigest) != sha256.Size {
+			return "", fmt.Errorf("the scanned ignore-file content snapshot is unavailable; refusing remediation")
+		}
+		actualDigest := sha256.Sum256(original)
+		if !bytes.Equal(expectedIgnoreDigest, actualDigest[:]) {
+			return "", fmt.Errorf("ignore-file content changed after scanning; refusing remediation")
+		}
+	}
+
+	updated, additions, err := prepareIgnoreUpdate(relativeIgnore, string(original), changes)
+	if err != nil {
+		return "", err
+	}
+	if additions == 0 {
+		return "No new ignore rules required.", nil
+	}
+	if dryRun {
+		return diff(relativeIgnore, normalizeNewlines(string(original)), normalizeNewlines(updated)), nil
+	}
+	if err := safeio.WritePrivateFileAt(root, relativeIgnore, []byte(updated), expectedIgnore, original); err != nil {
+		return "", fmt.Errorf("write ignore file within scanned build context: %w", err)
+	}
+	return fmt.Sprintf("Added %d ignore rules to %s", additions, relativeIgnore), nil
+}
+
+func prepareIgnoreUpdate(ignoreFile, original string, changes []Change) (string, int, error) {
 	lineEnding := detectLineEnding(original)
-	normalizedOriginal := strings.ReplaceAll(strings.ReplaceAll(original, "\r\n", "\n"), "\r", "\n")
+	normalizedOriginal := normalizeNewlines(original)
 	lines := strings.Split(normalizedOriginal, "\n")
 	if original == "" {
 		lines = nil
 	} else if strings.HasSuffix(normalizedOriginal, "\n") && len(lines) > 0 {
-		// strings.Split retains a trailing empty element. Remove that sentinel
-		// so new rules are inserted before the final newline, not after an
-		// artificial blank line.
 		lines = lines[:len(lines)-1]
 	}
 	existing := make(map[string]bool)
@@ -86,23 +160,24 @@ func Apply(ignoreFile string, changes []Change, dryRun bool) (string, error) {
 			firstNegation = index
 		}
 		if trimmed != "" && !strings.HasPrefix(trimmed, "#") && !strings.HasPrefix(trimmed, "!") {
-			existing[normalizeRule(trimmed)] = true
+			existing[canonicalRule(trimmed)] = true
 		}
 	}
 	additions := make([]string, 0)
 	for _, change := range changes {
 		value := strings.ReplaceAll(change.Path, "\\", "/")
 		if !safePath(value) {
-			return "", fmt.Errorf("unsafe ignore-rule path %q", change.Path)
+			return "", 0, fmt.Errorf("unsafe ignore-rule path %q", change.Path)
 		}
 		value = normalizeRule(value)
-		if value != "" && !existing[value] {
+		key := canonicalRule(value)
+		if key != "" && !existing[key] {
 			additions = append(additions, value)
-			existing[value] = true
+			existing[key] = true
 		}
 	}
 	if len(additions) == 0 {
-		return "No new ignore rules required.", nil
+		return "", 0, nil
 	}
 	updated := make([]string, 0, len(lines)+len(additions))
 	updated = append(updated, lines[:firstNegation]...)
@@ -112,19 +187,14 @@ func Apply(ignoreFile string, changes []Change, dryRun bool) (string, error) {
 	if !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	if dryRun {
-		return diff(ignoreFile, normalizedOriginal, content), nil
-	}
-	// Preserve the existing file's newline convention when writing. The
-	// parser above uses LF internally, but rewriting a Windows CRLF file
-	// with LF would create avoidable diffs and platform-specific churn.
 	if lineEnding != "\n" {
 		content = strings.ReplaceAll(content, "\n", lineEnding)
 	}
-	if err := safeio.WritePrivateFile(ignoreFile, []byte(content)); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("Added %d ignore rules to %s", len(additions), ignoreFile), nil
+	return content, len(additions), nil
+}
+
+func normalizeNewlines(value string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(value, "\r\n", "\n"), "\r", "\n")
 }
 
 func detectLineEnding(content string) string {
@@ -145,8 +215,25 @@ func detectLineEnding(content string) string {
 func normalizeRule(value string) string {
 	value = strings.TrimSpace(value)
 	value = strings.TrimLeft(value, "/")
-	value = strings.TrimRight(value, "/")
+	if value == "" {
+		return ""
+	}
+	directory := strings.HasSuffix(value, "/")
+	value = path.Clean(strings.TrimRight(value, "/"))
+	if value == "." {
+		return ""
+	}
+	if directory {
+		value += "/"
+	}
 	return value
+}
+
+// canonicalRule removes Docker-ignore's optional path delimiters for duplicate
+// detection. normalizeRule retains an explicit trailing slash in the emitted
+// rule so directory suggestions remain visibly scoped as directory entries.
+func canonicalRule(value string) string {
+	return strings.Trim(value, "/")
 }
 
 func diff(filePath, before, after string) string {

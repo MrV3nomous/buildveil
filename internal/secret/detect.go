@@ -2,6 +2,7 @@ package secret
 
 import (
 	"math"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -18,7 +19,24 @@ type pattern struct {
 }
 
 var entropyCandidate = regexp.MustCompile(`[A-Za-z0-9_+/=-]{24,}`)
-var genericCredential = regexp.MustCompile(`(?i)\b[A-Za-z0-9_]*(api[_-]?key|access[_-]?token|client[_-]?secret|password|passwd|private[_-]?key|auth[_-]?token|secret[_-]?key|access[_-]?key|api[_-]?token|bearer[_-]?token|credential)\b\s*[:=]\s*["']?[^\s"']{8,}`)
+var genericCredentialAssignment = regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_])["']?([A-Za-z0-9_.-]+)["']?\s*[:=]\s*["']?([^\s"',}&;]{8,})`)
+
+func hasGenericCredentialAssignment(line string) bool {
+	for _, assignment := range genericCredentialAssignment.FindAllStringSubmatch(line, -1) {
+		key := camelCaseBoundary.ReplaceAllString(assignment[1], `${1}_${2}`)
+		words := strings.FieldsFunc(strings.ToLower(key), func(character rune) bool {
+			return !((character >= 'a' && character <= 'z') || (character >= '0' && character <= '9'))
+		})
+		for _, word := range words {
+			switch word {
+			case "token", "secret", "password", "passwd", "passphrase", "passcode", "pwd", "key", "credential", "auth", "apikey", "accesskey", "privatekey", "secretkey":
+				return true
+			}
+		}
+	}
+	return false
+}
+
 var bearerCredential = regexp.MustCompile(`(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{16,}`)
 var patterns = []pattern{
 	{name: "aws-access-key", severity: "high", expr: regexp.MustCompile(`\b(AKIA|ASIA)[0-9A-Z]{16}\b`)},
@@ -32,7 +50,7 @@ var patterns = []pattern{
 	{name: "google-oauth-client-secret", severity: "high", expr: regexp.MustCompile(`\bGOCSPX-[A-Za-z0-9_-]{20,}\b`)},
 	{name: "docker-hub-token", severity: "high", expr: regexp.MustCompile(`\bdckr_pat_[A-Za-z0-9_-]{20,}\b`)},
 	{name: "datadog-api-key", severity: "high", expr: regexp.MustCompile(`\bdd_api_[A-Za-z0-9]{24,}\b`)},
-	{name: "private-key", severity: "critical", expr: regexp.MustCompile(`-----BEGIN (RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----`)},
+	{name: "private-key", severity: "critical", expr: regexp.MustCompile(`-----BEGIN (RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY-----`)},
 	{name: "google-api-key", severity: "high", expr: regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`)},
 	{name: "stripe-secret-key", severity: "critical", expr: regexp.MustCompile(`\b(sk_live|rk_live)_[0-9A-Za-z]{16,}\b`)},
 	{name: "stripe-restricted-key", severity: "high", expr: regexp.MustCompile(`\brk_(test|live)_[0-9A-Za-z]{16,}\b`)},
@@ -54,6 +72,92 @@ var patterns = []pattern{
 	{name: "jwt-token", severity: "medium", expr: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b`)},
 }
 
+var camelCaseBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+
+func isSensitiveURLParameter(name string) bool {
+	// Split common snake_case, kebab-case, dotted and camelCase names into
+	// semantic words. Match complete words so an innocent key such as
+	// "monkey" is not treated as a credential parameter merely because it
+	// ends with the letters "key".
+	name = camelCaseBoundary.ReplaceAllString(name, `${1}_${2}`)
+	words := strings.FieldsFunc(strings.ToLower(name), func(character rune) bool {
+		return !((character >= 'a' && character <= 'z') || (character >= '0' && character <= '9'))
+	})
+	for _, word := range words {
+		switch word {
+		case "token", "secret", "password", "passwd", "pwd", "pass", "auth", "credential", "signature", "sig", "jwt", "key", "apikey", "accesskey", "privatekey":
+			return true
+		}
+	}
+	return false
+}
+
+// Redact returns a report-safe representation of a source or reference. It
+// removes URL user information, masks credential-bearing query parameters,
+// and replaces any value recognized by the secret detectors with a fixed
+// marker. It intentionally prefers hiding an entire ambiguous value over
+// risking disclosure in JSON, SARIF, Markdown, HTML or CI annotations.
+func Redact(value string) string {
+	if value == "" {
+		return value
+	}
+	parsed, err := url.Parse(value)
+	if err != nil {
+		if strings.Contains(value, "://") || len(Detect(value)) > 0 {
+			return "[REDACTED]"
+		}
+		return value
+	}
+	if parsed.Scheme == "" || parsed.Host == "" {
+		if strings.Contains(value, "://") || len(Detect(value)) > 0 {
+			return "[REDACTED]"
+		}
+		return value
+	}
+	changed := false
+	if parsed.User != nil {
+		parsed.User = nil
+		changed = true
+	}
+	query, queryErr := url.ParseQuery(parsed.RawQuery)
+	if queryErr != nil {
+		return "[REDACTED]"
+	}
+	for key, values := range query {
+		if isSensitiveURLParameter(key) {
+			for index := range values {
+				values[index] = "MASKED"
+			}
+			query[key] = values
+			changed = true
+			continue
+		}
+		for index, item := range values {
+			if len(Detect(item)) > 0 {
+				values[index] = "MASKED"
+				changed = true
+			}
+		}
+		query[key] = values
+	}
+	if parsed.Fragment != "" {
+		parsed.Fragment = "MASKED"
+		changed = true
+	}
+	if changed {
+		parsed.RawQuery = query.Encode()
+		safeURL := parsed.String()
+		if len(Detect(safeURL)) > 0 {
+			return "[REDACTED]"
+		}
+		return safeURL
+	}
+	if len(Detect(value)) > 0 {
+		return "[REDACTED]"
+	}
+	return value
+}
+
 func Detect(line string) []Match {
 	// NUL bytes are common in binary files, but silently skipping the whole line
 	// creates an easy evasion: a credential can be split by one or more NULs.
@@ -66,7 +170,7 @@ func Detect(line string) []Match {
 			matches = append(matches, Match{Rule: candidate.name, Severity: candidate.severity})
 		}
 	}
-	if genericCredential.MatchString(line) {
+	if len(matches) == 0 && hasGenericCredentialAssignment(line) {
 		matches = append(matches, Match{Rule: "generic-secret-assignment", Severity: "medium"})
 	}
 	if bearerCredential.MatchString(line) {

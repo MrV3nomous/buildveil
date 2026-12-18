@@ -42,8 +42,8 @@ func TestContextResourceBudgetsAllowExactBoundary(t *testing.T) {
 	if result.Summary.ExcludedFiles != 1 {
 		t.Errorf("excluded entries = %d, want 1", result.Summary.ExcludedFiles)
 	}
-	if result.Summary.FilesInspected != 1 {
-		t.Errorf("inspected files = %d, want 1", result.Summary.FilesInspected)
+	if result.Summary.FilesInspected != 2 {
+		t.Errorf("inspected files = %d, want 2 (ignore metadata and main.txt)", result.Summary.FilesInspected)
 	}
 	if result.Summary.FilesSkipped != 0 {
 		t.Errorf("skipped files = %d, want 0", result.Summary.FilesSkipped)

@@ -72,8 +72,8 @@ func TestInventoryApplicationFixtureAccountsFilesAndBytes(t *testing.T) {
 			result.Summary.ExcludedBytes, excludedBytes)
 	}
 
-	if result.Summary.FilesInspected != 3 {
-		t.Errorf("files inspected = %d, want 3",
+	if result.Summary.FilesInspected != 4 {
+		t.Errorf("files inspected = %d, want 4 (including scanned ignore metadata)",
 			result.Summary.FilesInspected)
 	}
 	if result.Summary.FilesSkipped != 0 {

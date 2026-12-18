@@ -123,6 +123,26 @@ func TestComposeAnalyzesInlineDockerfiles(t *testing.T) {
 	}
 }
 
+func TestComposeInlineDockerfileReportsUncheckedCopySourcesAsMediumFindings(t *testing.T) {
+	project := t.TempDir()
+	writeProjectFile(t, project, "compose.yaml", "services: {}\n")
+	payload := `{"services":{"api":{"build":{"context":".","dockerfile_inline":"FROM scratch\nCOPY --from=build /out /app"}}}}`
+	report, err := runProject(project, []string{"compose.yaml"}, scan.Options{MaxFileBytes: 4096}, fixtureResolver(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := report.Services[0]
+	if len(service.Result.CopyChecks) != 1 || service.Result.CopyChecks[0].Status != "UNCHECKED" {
+		t.Fatalf("expected one unresolved inline COPY source: %#v", service.Result.CopyChecks)
+	}
+	if !hasFinding(service.Result.Findings, "dockerfile-source-unchecked", "medium") {
+		t.Fatalf("inline unresolved source must produce a medium finding: %#v", service.Result.Findings)
+	}
+	if !hasFinding(report.Combined.Findings, "dockerfile-source-unchecked", "medium") {
+		t.Fatalf("combined Compose report lost the unresolved-source finding: %#v", report.Combined.Findings)
+	}
+}
+
 func fixtureResolver(payload string) resolver {
 	return func(projectDir string, composeFiles []string) ([]ServiceDefinition, []string, error) {
 		return resolve(projectDir, composeFiles, func(ctx context.Context, directory string, args []string) ([]byte, error) {

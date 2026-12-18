@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/MrV3nomous/buildveil/internal/safeio"
+	"github.com/MrV3nomous/buildveil/internal/secret"
 )
 
 type Instruction struct {
@@ -399,7 +400,7 @@ func AnalyzeInstructions(instructions []Instruction) []Diagnostic {
 				if strings.EqualFold(parts[i], "AS") {
 					alias := strings.ToLower(parts[i+1])
 					if prior, exists := aliases[alias]; exists {
-						diagnostics = append(diagnostics, Diagnostic{Rule: "BVF-STAGE-001", Severity: "warning", Line: instruction.Line, Message: fmt.Sprintf("Build stage alias %q shadows an earlier alias from line %d.", alias, prior)})
+						diagnostics = append(diagnostics, Diagnostic{Rule: "BVF-STAGE-001", Severity: "warning", Line: instruction.Line, Message: fmt.Sprintf("Build stage alias %q shadows an earlier alias from line %d.", secret.Redact(alias), prior)})
 					}
 					aliases[alias] = instruction.Line
 					currentAlias = alias
@@ -609,6 +610,7 @@ func CheckSourcesWithMetadata(instructions []Instruction, files map[string]bool,
 			if reason == "" {
 				reason = "Could not determine at least one source and a destination; source resolution is unresolved."
 			}
+			reason = secret.Redact(reason)
 
 			checks = append(checks, CopyCheck{
 				Line:        instruction.Line,
@@ -628,20 +630,19 @@ func CheckSourcesWithMetadata(instructions []Instruction, files map[string]bool,
 			check := CopyCheck{
 				Line:        instruction.Line,
 				Instruction: instruction.Name,
-				Source:      source,
+				Source:      secret.Redact(source),
 			}
 
 			switch {
 			case flagIssue != "":
 				check.Status = "UNCHECKED"
-				check.Reason = flagIssue
+				check.Reason = secret.Redact(flagIssue)
 
 			case fromReference != "":
 				check.Status = "UNCHECKED"
-				check.Reason = fmt.Sprintf(
-					"Source is resolved from --from=%q (a build stage, named context or image), not from the local build context.",
-					fromReference,
-				)
+				// The reference itself may contain registry credentials or a token-like
+				// value. Do not echo it into reports or CI annotations.
+				check.Reason = "Source is resolved from --from (a build stage, named context or image), not from the local build context."
 
 			case isDynamicOrRemoteSource(source):
 				check.Status = "UNCHECKED"

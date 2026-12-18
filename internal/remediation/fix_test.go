@@ -1,11 +1,15 @@
 package remediation
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/MrV3nomous/buildveil/internal/safeio"
 	"github.com/MrV3nomous/buildveil/internal/scan"
 )
 
@@ -178,5 +182,217 @@ func TestApplyPreservesLFLineEndings(t *testing.T) {
 	}
 	if string(got) != ".env\nprivate/key.pem\n" {
 		t.Fatalf("LF line endings changed unexpectedly: %q", string(got))
+	}
+}
+
+func TestApplyAtWritesOnlyWithinScannedRootAndPreservesMode(t *testing.T) {
+	rootPath := t.TempDir()
+	ignorePath := filepath.Join(rootPath, ".dockerignore")
+	if err := os.WriteFile(ignorePath, []byte(".env\r\n"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	root, err := safeio.OpenDirectoryRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedRoot, err := root.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedIgnore, err := safeio.LstatBeneathNoSymlinkParents(root, ".dockerignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Close()
+
+	message, err := ApplyAt(rootPath, ".dockerignore", []Change{{Path: "private/key.pem"}}, false, expectedRoot, expectedIgnore, digestBytes([]byte(".env\r\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(message, "Added 1 ignore rules") {
+		t.Fatalf("unexpected remediation result: %q", message)
+	}
+	got, err := os.ReadFile(ignorePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != ".env\r\nprivate/key.pem\r\n" {
+		t.Fatalf("line endings or content were not preserved: %q", got)
+	}
+	info, err := os.Stat(ignorePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != expectedIgnore.Mode().Perm() {
+		t.Fatalf("existing file permissions were not preserved: got %04o, want %04o", info.Mode().Perm(), expectedIgnore.Mode().Perm())
+	}
+}
+
+func TestApplyAtRejectsReplacedContextRoot(t *testing.T) {
+	parent := t.TempDir()
+	rootPath := filepath.Join(parent, "context")
+	if err := os.Mkdir(rootPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := safeio.OpenDirectoryRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedRoot, err := root.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Close()
+	moved := filepath.Join(parent, "context-original")
+	if err := os.Rename(rootPath, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(rootPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyAt(rootPath, ".dockerignore", []Change{{Path: "private/"}}, false, expectedRoot, nil, nil); err == nil {
+		t.Fatal("expected replacement of scanned context root to be rejected")
+	}
+	if _, err := os.Stat(filepath.Join(rootPath, ".dockerignore")); !os.IsNotExist(err) {
+		t.Fatalf("replacement context was modified: %v", err)
+	}
+}
+
+func TestApplyAtRejectsChangedIgnoreFile(t *testing.T) {
+	rootPath := t.TempDir()
+	ignorePath := filepath.Join(rootPath, ".dockerignore")
+	if err := os.WriteFile(ignorePath, []byte("before\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := safeio.OpenDirectoryRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedRoot, err := root.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedIgnore, err := safeio.LstatBeneathNoSymlinkParents(root, ".dockerignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Close()
+	if err := os.WriteFile(ignorePath, []byte("changed content\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyAt(rootPath, ".dockerignore", []Change{{Path: "private/"}}, false, expectedRoot, expectedIgnore, digestBytes([]byte("before\n"))); err == nil {
+		t.Fatal("expected changed ignore file to be rejected")
+	}
+	got, err := os.ReadFile(ignorePath)
+	if err != nil || string(got) != "changed content\n" {
+		t.Fatalf("concurrent ignore-file update was overwritten: %q %v", got, err)
+	}
+}
+
+func TestApplyAtRejectsSymlinkedParent(t *testing.T) {
+	rootPath := t.TempDir()
+	outside := t.TempDir()
+	if err := os.Mkdir(filepath.Join(rootPath, "docker"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(rootPath, "docker"), filepath.Join(rootPath, "docker-original")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(rootPath, "docker")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	root, err := safeio.OpenDirectoryRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedRoot, err := root.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Close()
+	if _, err := ApplyAt(rootPath, filepath.Join("docker", "Dockerfile.dockerignore"), []Change{{Path: "private/"}}, false, expectedRoot, nil, nil); err == nil {
+		t.Fatal("expected symlinked parent directory to be rejected")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "Dockerfile.dockerignore")); !os.IsNotExist(err) {
+		t.Fatalf("outside directory was modified: %v", err)
+	}
+}
+
+func TestApplyAtCreatesMissingIgnoreFileWithPrivatePermissions(t *testing.T) {
+	rootPath := t.TempDir()
+	root, err := safeio.OpenDirectoryRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedRoot, err := root.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Close()
+	if _, err := ApplyAt(rootPath, ".dockerignore", []Change{{Path: "private/"}}, false, expectedRoot, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(rootPath, ".dockerignore")
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "private/\n" {
+		t.Fatalf("unexpected newly created ignore file: %q %v", data, err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
+		t.Fatalf("new ignore file must be private, got %04o", info.Mode().Perm())
+	}
+}
+
+func digestBytes(value []byte) []byte {
+	digest := sha256.Sum256(value)
+	return append([]byte(nil), digest[:]...)
+}
+
+func TestApplyAtRejectsIgnoreContentChangeWithRestoredMetadata(t *testing.T) {
+	rootPath := t.TempDir()
+	ignorePath := filepath.Join(rootPath, ".dockerignore")
+	before := []byte("token=synthetic-value-123456789\n")
+	changed := []byte("token=synthetic-value-987654321\n")
+	if len(before) != len(changed) {
+		t.Fatal("test fixture values must have equal length")
+	}
+	if err := os.WriteFile(ignorePath, before, 0600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := safeio.OpenDirectoryRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedRoot, err := root.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedIgnore, err := safeio.LstatBeneathNoSymlinkParents(root, ".dockerignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Close()
+	if err := os.WriteFile(ignorePath, changed, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(ignorePath, expectedIgnore.ModTime(), expectedIgnore.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	restoredInfo, err := os.Stat(ignorePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !safeio.SameSnapshot(expectedIgnore, restoredInfo) {
+		t.Skip("filesystem cannot restore the original metadata snapshot precisely")
+	}
+	if _, err := ApplyAt(rootPath, ".dockerignore", []Change{{Path: "private/"}}, false, expectedRoot, expectedIgnore, digestBytes(before)); err == nil {
+		t.Fatal("expected content digest to detect a same-size change with restored timestamps")
+	}
+	got, err := os.ReadFile(ignorePath)
+	if err != nil || !bytes.Equal(got, changed) {
+		t.Fatalf("changed ignore file was overwritten: %q %v", got, err)
 	}
 }

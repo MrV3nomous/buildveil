@@ -1,10 +1,12 @@
 package compare
 
 import (
+	"bytes"
 	"fmt"
 	"sort"
 	"strings"
 
+	"github.com/MrV3nomous/buildveil/internal/safeio"
 	"github.com/MrV3nomous/buildveil/internal/scan"
 )
 
@@ -30,6 +32,7 @@ func Ignore(root string, options scan.Options, proposed string) (Comparison, err
 	currentOptions := options
 	currentOptions.Root = root
 	currentOptions.IgnoreContents = nil
+	currentOptions.TrackPrunedDirectories = true
 	current, err := scan.Run(currentOptions)
 	if err != nil {
 		return Comparison{}, fmt.Errorf("scan current context: %w", err)
@@ -37,9 +40,18 @@ func Ignore(root string, options scan.Options, proposed string) (Comparison, err
 	proposedOptions := options
 	proposedOptions.Root = root
 	proposedOptions.IgnoreContents = &proposed
+	proposedOptions.TrackPrunedDirectories = true
 	next, err := scan.Run(proposedOptions)
 	if err != nil {
 		return Comparison{}, fmt.Errorf("scan proposed context: %w", err)
+	}
+	if current.RootInfo == nil || next.RootInfo == nil || !safeio.SameSnapshot(current.RootInfo, next.RootInfo) {
+		return Comparison{}, fmt.Errorf("build context changed between current and proposed ignore scans")
+	}
+	if (current.IgnoreInfo == nil) != (next.IgnoreInfo == nil) ||
+		(current.IgnoreInfo != nil && !safeio.SameSnapshot(current.IgnoreInfo, next.IgnoreInfo)) ||
+		!bytes.Equal(current.IgnoreDigest, next.IgnoreDigest) {
+		return Comparison{}, fmt.Errorf("effective Docker ignore file changed between current and proposed scans")
 	}
 	comparison := Comparison{
 		SchemaVersion:          "1.0",
@@ -55,16 +67,25 @@ func Ignore(root string, options scan.Options, proposed string) (Comparison, err
 	}
 	currentFiles := fileStates(current)
 	nextFiles := fileStates(next)
-	for path, item := range nextFiles {
-		before, exists := currentFiles[path]
-		if !exists {
+	allPaths := make(map[string]struct{}, len(currentFiles)+len(nextFiles))
+	for path := range currentFiles {
+		allPaths[path] = struct{}{}
+	}
+	for path := range nextFiles {
+		allPaths[path] = struct{}{}
+	}
+	currentPruned := prunedDirectorySet(current.PrunedDirectories)
+	nextPruned := prunedDirectorySet(next.PrunedDirectories)
+	for path := range allPaths {
+		before, beforeKnown := effectiveFileState(currentFiles, currentPruned, path)
+		after, afterKnown := effectiveFileState(nextFiles, nextPruned, path)
+		if !beforeKnown || !afterKnown || before.Included == after.Included {
 			continue
 		}
-		if before.Included && !item.Included {
-			comparison.NewlyExcluded = append(comparison.NewlyExcluded, PathChange{Path: path, Size: item.Size})
-		}
-		if !before.Included && item.Included {
-			comparison.NewlyIncluded = append(comparison.NewlyIncluded, PathChange{Path: path, Size: item.Size})
+		if after.Included {
+			comparison.NewlyIncluded = append(comparison.NewlyIncluded, PathChange{Path: path, Size: after.Size})
+		} else {
+			comparison.NewlyExcluded = append(comparison.NewlyExcluded, PathChange{Path: path, Size: before.Size})
 		}
 	}
 	currentFindings := findingStates(current.Findings)
@@ -118,6 +139,40 @@ func fileStates(result scan.Result) map[string]scan.FileEntry {
 	return states
 }
 
+// effectiveFileState also resolves descendants omitted because a directory was
+// pruned by the ignore matcher. A missing path beneath a recorded pruned
+// directory was excluded in that scan; an arbitrary missing path is unknown.
+func prunedDirectorySet(directories []string) map[string]struct{} {
+	set := make(map[string]struct{}, len(directories))
+	for _, directory := range directories {
+		set[directory] = struct{}{}
+	}
+	return set
+}
+
+func effectiveFileState(states map[string]scan.FileEntry, pruned map[string]struct{}, name string) (scan.FileEntry, bool) {
+	if item, exists := states[name]; exists {
+		return item, true
+	}
+	for parent := pathParent(name); parent != "." && parent != ""; parent = pathParent(parent) {
+		if _, exists := pruned[parent]; exists {
+			return scan.FileEntry{Path: name, Type: "file", Included: false}, true
+		}
+	}
+	return scan.FileEntry{}, false
+}
+
+func pathParent(name string) string {
+	index := strings.LastIndex(name, "/")
+	if index < 0 {
+		return "."
+	}
+	if index == 0 {
+		return "."
+	}
+	return name[:index]
+}
+
 func findingStates(findings []scan.Finding) map[string]scan.Finding {
 	states := make(map[string]scan.Finding)
 	for _, finding := range findings {
@@ -143,7 +198,7 @@ func copyKey(check scan.CopyCheck) string {
 }
 
 func healthy(status string) bool {
-	return status == "OK" || status == "UNCHECKED"
+	return status == "OK"
 }
 
 func Text(comparison Comparison) string {

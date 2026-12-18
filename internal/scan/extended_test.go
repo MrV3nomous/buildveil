@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MrV3nomous/buildveil/internal/dockerfile"
 	"github.com/MrV3nomous/buildveil/internal/safeio"
@@ -351,5 +352,123 @@ func TestScanKeepsInProcessFileSnapshotOutOfJSON(t *testing.T) {
 	}
 	if strings.Contains(string(encoded), "SourceInfo") {
 		t.Fatalf("in-process filesystem metadata must not be serialized: %s", encoded)
+	}
+}
+
+func TestIncludedIgnoreMetadataIsContentScanned(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "Dockerfile", "FROM scratch\n")
+	writeFile(t, root, ".dockerignore", "# API_TOKEN=synthetic-root-ignore-token\n")
+	writeFile(t, root, "Dockerfile.dockerignore", "# password: synthetic-specific-ignore-password\n")
+	result, err := Run(Options{Root: root, Dockerfile: "Dockerfile", MaxFileBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, rule := range map[string]string{
+		".dockerignore":           "generic-secret-assignment",
+		"Dockerfile.dockerignore": "generic-secret-assignment",
+	} {
+		found := false
+		inspected := false
+		for _, entry := range result.Files {
+			if entry.Path == path {
+				inspected = entry.Inspected
+			}
+		}
+		for _, finding := range result.Findings {
+			if finding.Path == path && finding.Rule == rule {
+				found = true
+				if strings.Contains(finding.Message, "synthetic-") {
+					t.Fatalf("credential value leaked through finding: %#v", finding)
+				}
+			}
+		}
+		if !inspected || !found {
+			t.Errorf("ignore metadata %q was not inspected and detected (inspected=%v, found=%v): %#v", path, inspected, found, result.Findings)
+		}
+	}
+}
+
+func TestOversizedIgnoreMetadataMakesScanIncomplete(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "Dockerfile", "FROM scratch\n")
+	writeFile(t, root, ".dockerignore", "# "+strings.Repeat("x", 128)+"\n")
+	result, err := Run(Options{Root: root, Dockerfile: "Dockerfile", MaxFileBytes: 32})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Summary.Incomplete || countFindings(result, "scan-skipped-size-limit", ".dockerignore") != 1 {
+		t.Fatalf("oversized ignore metadata must produce an incomplete result: %#v", result)
+	}
+}
+
+func TestScanDuringConcurrentDirectorySymlinkReplacementFailsClosed(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "Dockerfile", "FROM scratch\n")
+	app := filepath.Join(root, "app")
+	if err := os.Mkdir(app, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(app, "ordinary.txt"), []byte("safe\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	outsideToken := filepath.Join(outside, ".env")
+	if err := os.WriteFile(outsideToken, []byte("TOKEN=ghp_"+strings.Repeat("x", 36)+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(root, "app-moved")
+	if err := os.Symlink(outside, filepath.Join(root, "symlink-probe")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := os.Remove(filepath.Join(root, "symlink-probe")); err != nil {
+		t.Fatal(err)
+	}
+
+	start := make(chan struct{})
+	firstReplacement := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() {
+			select {
+			case <-firstReplacement:
+			default:
+				close(firstReplacement)
+			}
+		}()
+		<-start
+		for index := 0; index < 40; index++ {
+			if err := os.Rename(app, moved); err != nil {
+				continue
+			}
+			if err := os.Symlink(outside, app); err != nil {
+				_ = os.Rename(moved, app)
+				continue
+			}
+			select {
+			case <-firstReplacement:
+			default:
+				close(firstReplacement)
+			}
+			time.Sleep(2 * time.Millisecond)
+			_ = os.Remove(app)
+			_ = os.Rename(moved, app)
+		}
+	}()
+	close(start)
+	<-firstReplacement
+	result, scanErr := Run(Options{Root: root, ContextOnly: true, MaxFileBytes: 4096})
+	<-done
+	if scanErr != nil {
+		return // A detected concurrent replacement is a fail-closed outcome.
+	}
+	for _, file := range result.Files {
+		if file.Path == "app/.env" {
+			t.Fatalf("scanner traversed a transient symlink target outside the context: %#v", file)
+		}
+	}
+	if countFindings(result, "github-token", "app/.env") != 0 {
+		t.Fatalf("scanner inspected a transient outside symlink target: %#v", result.Findings)
 	}
 }

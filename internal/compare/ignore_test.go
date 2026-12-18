@@ -99,3 +99,37 @@ func write(t *testing.T, root string, name string, content string) {
 		t.Fatal(err)
 	}
 }
+
+func TestIgnoreComparisonDetectsFilesRevealedByUnprunedDirectory(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "Dockerfile", "FROM scratch\n")
+	write(t, root, ".dockerignore", "private/\n")
+	write(t, root, "private/credentials.txt", "synthetic credential-free fixture\n")
+	comparison, err := Ignore(root, scan.Options{Dockerfile: "Dockerfile", MaxFileBytes: 1 << 20}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range comparison.NewlyIncluded {
+		if item.Path == "private/credentials.txt" {
+			return
+		}
+	}
+	t.Fatalf("unpruning an ignored directory must report its newly included descendants: %#v", comparison.NewlyIncluded)
+}
+
+func TestIgnoreComparisonDetectsFilesHiddenByNewlyPrunedDirectory(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "Dockerfile", "FROM scratch\n")
+	write(t, root, ".dockerignore", "")
+	write(t, root, "private/credentials.txt", "synthetic credential-free fixture\n")
+	comparison, err := Ignore(root, scan.Options{Dockerfile: "Dockerfile", MaxFileBytes: 1 << 20}, "private/\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range comparison.NewlyExcluded {
+		if item.Path == "private/credentials.txt" {
+			return
+		}
+	}
+	t.Fatalf("pruning a previously included directory must report its newly excluded descendants: %#v", comparison.NewlyExcluded)
+}

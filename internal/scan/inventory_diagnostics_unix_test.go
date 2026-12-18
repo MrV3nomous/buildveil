@@ -4,12 +4,14 @@ package scan
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func TestUnsupportedFIFOIsReportedAsIncomplete(t *testing.T) {
@@ -160,5 +162,44 @@ func TestUnreadableIncludedFileFailsClosedWithPathAndPermission(t *testing.T) {
 	}
 	if !strings.Contains(scanErr.Error(), "unreadable.txt") {
 		t.Errorf("scan error does not identify the unreadable path: %v", scanErr)
+	}
+}
+
+func TestRunRejectsContextRootPathReplacementDuringInventory(t *testing.T) {
+	root := t.TempDir()
+	for index := 0; index < 4096; index++ {
+		name := filepath.Join(root, "input", fmt.Sprintf("file-%05d.txt", index))
+		if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte("stable\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moved := root + ".moved"
+	start := make(chan struct{})
+	mutationDone := make(chan error, 1)
+	go func() {
+		<-start
+		time.Sleep(2 * time.Millisecond)
+		if err := os.Rename(root, moved); err != nil {
+			mutationDone <- err
+			return
+		}
+		if err := os.Mkdir(root, 0700); err != nil {
+			_ = os.Rename(moved, root)
+			mutationDone <- err
+			return
+		}
+		mutationDone <- nil
+	}()
+	close(start)
+	_, scanErr := Run(Options{Root: root, ContextOnly: true, MaxFileBytes: 1024})
+	mutationErr := <-mutationDone
+	if mutationErr != nil {
+		t.Skipf("filesystem did not permit concurrent context-root replacement: %v", mutationErr)
+	}
+	if scanErr == nil {
+		t.Fatal("scan must fail closed when the path naming its rooted context is replaced during inventory")
 	}
 }

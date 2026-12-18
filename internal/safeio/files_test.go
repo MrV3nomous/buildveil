@@ -3,6 +3,7 @@ package safeio
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -218,5 +219,147 @@ func TestLstatBeneathRejectsSymlinkedIntermediateComponent(t *testing.T) {
 	defer root.Close()
 	if _, err := LstatBeneathNoSymlinkParents(root, filepath.Join("linked", "secret.txt")); err == nil {
 		t.Fatal("expected symlinked intermediate component to be rejected")
+	}
+}
+
+func TestReadRegularFileAtRejectsPermissionChangeAfterInventory(t *testing.T) {
+	rootPath := t.TempDir()
+	filePath := filepath.Join(rootPath, "input.txt")
+	if err := os.WriteFile(filePath, []byte("stable input\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := OpenDirectoryRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	expected, err := LstatBeneathNoSymlinkParents(root, "input.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filePath, 0400); err != nil {
+		t.Skipf("filesystem does not permit changing fixture permissions: %v", err)
+	}
+	changed, err := os.Stat(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if expected.Mode() == changed.Mode() {
+		t.Skip("platform does not expose the permission change through FileInfo.Mode")
+	}
+	if _, err := ReadRegularFileAt(root, "input.txt", expected, 1024); err == nil {
+		t.Fatal("expected a permission change after inventory to be rejected")
+	}
+}
+
+func TestWritePrivateFileAtPreservesExistingModeAndUsesPrivateModeForNewFiles(t *testing.T) {
+	rootPath := t.TempDir()
+	path := filepath.Join(rootPath, ".dockerignore")
+	if err := os.WriteFile(path, []byte("old\n"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	root, err := OpenDirectoryRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	expected, err := LstatBeneathNoSymlinkParents(root, ".dockerignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMode := expected.Mode().Perm()
+	if err := WritePrivateFileAt(root, ".dockerignore", []byte("new\n"), expected, []byte("old\n")); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != wantMode {
+		t.Fatalf("existing permission bits were not preserved: got %04o, want %04o", info.Mode().Perm(), wantMode)
+	}
+	entries, err := os.ReadDir(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != ".dockerignore" {
+		t.Fatalf("temporary file was not cleaned up: %#v", entries)
+	}
+}
+
+func TestWritePrivateFileAtRequiresExpectedAbsenceForNewFile(t *testing.T) {
+	rootPath := t.TempDir()
+	root, err := OpenDirectoryRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := WritePrivateFileAt(root, ".dockerignore", []byte("first\n"), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(rootPath, ".dockerignore"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
+		t.Fatalf("new file must use private permissions, got %04o", info.Mode().Perm())
+	}
+	if err := WritePrivateFileAt(root, ".dockerignore", []byte("overwrite\n"), nil, nil); err == nil {
+		t.Fatal("expected a newly appeared destination to be rejected")
+	}
+}
+
+func TestReadRegularFileAtConcurrentReplacementFailsClosed(t *testing.T) {
+	rootPath := t.TempDir()
+	filePath := filepath.Join(rootPath, "input.bin")
+	original := make([]byte, 2<<20)
+	for i := range original {
+		original[i] = 'A'
+	}
+	if err := os.WriteFile(filePath, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := OpenDirectoryRoot(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	expected, err := LstatBeneathNoSymlinkParents(root, "input.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	mutatorDone := make(chan struct{})
+	go func() {
+		defer close(mutatorDone)
+		<-start
+		for index := 0; index < 40; index++ {
+			length := len(original)
+			if index%2 == 0 {
+				length++
+			}
+			changed := make([]byte, length)
+			for i := range changed {
+				changed[i] = 'B'
+			}
+			if writeErr := os.WriteFile(filePath, changed, 0600); writeErr != nil {
+				return
+			}
+		}
+	}()
+	close(start)
+	rejected := 0
+	for index := 0; index < 40; index++ {
+		data, readErr := ReadRegularFileAt(root, "input.bin", expected, 4<<20)
+		if readErr == nil && string(data) != string(original) {
+			t.Fatal("concurrent file replacement returned bytes from a different file snapshot")
+		}
+		if readErr != nil {
+			rejected++
+		}
+	}
+	<-mutatorDone
+	if rejected == 0 {
+		t.Fatal("concurrent replacements were not detected")
 	}
 }

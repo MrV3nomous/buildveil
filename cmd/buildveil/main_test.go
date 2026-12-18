@@ -121,7 +121,11 @@ func TestApplyBaselineRejectsUnknownFieldsAndTrailingJSON(t *testing.T) {
 }
 
 func TestRequiredDockerignorePolicyFindingCanBeBaselined(t *testing.T) {
-	result := scan.Result{Root: t.TempDir(), IgnoreFile: ".dockerignore"}
+	root := t.TempDir()
+	result, err := scan.Run(scan.Options{Root: root, ContextOnly: true, MaxFileBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
 	applyPolicy(&result, policy.Config{RequireDockerignore: true})
 	if len(result.Findings) != 1 || result.Findings[0].Rule != "policy-require-dockerignore" {
 		t.Fatalf("expected one required-ignore finding: %#v", result.Findings)
@@ -143,7 +147,11 @@ func TestRequiredDockerignorePolicyFindingCanBeBaselined(t *testing.T) {
 }
 
 func TestExplicitIgnoreCanSuppressDockerignorePolicyFinding(t *testing.T) {
-	result := scan.Result{Root: t.TempDir(), IgnoreFile: ".dockerignore"}
+	root := t.TempDir()
+	result, err := scan.Run(scan.Options{Root: root, ContextOnly: true, MaxFileBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
 	config := policy.Config{RequireDockerignore: true, IgnoreRules: []string{"policy-require-dockerignore"}}
 	applyPolicy(&result, config)
 	if len(result.Findings) != 1 || !result.Findings[0].Suppressed {
@@ -203,4 +211,51 @@ func TestApplyDriftContextDefaultsUsesConfigWhenFlagsAreUnset(t *testing.T) {
 	if *contextSize != 8192 || *maxFiles != 24 {
 		t.Fatalf("policy context limits were not applied: size=%d files=%d", *contextSize, *maxFiles)
 	}
+}
+
+func TestRequiredDockerignorePolicyFailsClosedWhenContentChangesWithRestoredTimestamp(t *testing.T) {
+	root := t.TempDir()
+	ignorePath := filepath.Join(root, ".dockerignore")
+	if err := os.WriteFile(ignorePath, []byte("cache/\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := scan.Run(scan.Options{Root: root, ContextOnly: true, MaxFileBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(ignorePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ignorePath, []byte("other/\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(ignorePath, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	applyPolicy(&result, policy.Config{RequireDockerignore: true})
+	for _, finding := range result.Findings {
+		if finding.Rule == "policy-dockerignore-unverifiable" && finding.Severity == "high" {
+			return
+		}
+	}
+	t.Fatalf("policy must reject same-size ignore-file content changes even when timestamps are restored: %#v", result.Findings)
+}
+
+func TestRequiredDockerignorePolicyRejectsIgnoreFileAppearingAfterScan(t *testing.T) {
+	root := t.TempDir()
+	result, err := scan.Run(scan.Options{Root: root, ContextOnly: true, MaxFileBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".dockerignore"), []byte("private/\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	applyPolicy(&result, policy.Config{RequireDockerignore: true})
+	for _, finding := range result.Findings {
+		if finding.Rule == "policy-dockerignore-unverifiable" && finding.Severity == "high" {
+			return
+		}
+	}
+	t.Fatalf("a newly appeared ignore file must not satisfy policy for a scan that did not inspect it: %#v", result.Findings)
 }

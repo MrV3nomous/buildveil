@@ -1,6 +1,7 @@
 package safeio
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -116,7 +117,7 @@ func LstatBeneathNoSymlinkParents(root *os.Root, relative string) (os.FileInfo, 
 
 // ReadRegularFileAt reads a regular file beneath an already-open root. expected
 // should be the FileInfo captured when the caller inventoried the file; when it
-// is non-nil, identity, size and modification time must still match. The file is
+// is non-nil, identity, type/mode, size and modification time must still match. The file is
 // opened through the root handle and checked again before and after reading.
 func ReadRegularFileAt(root *os.Root, relative string, expected os.FileInfo, maxBytes int64) ([]byte, error) {
 	if maxBytes < 1 {
@@ -457,7 +458,8 @@ func cleanRootRelativePath(relative string) (string, error) {
 
 func sameFileSnapshot(first os.FileInfo, second os.FileInfo) bool {
 	return first != nil && second != nil && os.SameFile(first, second) &&
-		first.Size() == second.Size() && first.ModTime().Equal(second.ModTime())
+		first.Mode() == second.Mode() && first.Size() == second.Size() &&
+		first.ModTime().Equal(second.ModTime())
 }
 
 // validateParentsNoSymlink is intentionally applied only to already-resolved
@@ -492,4 +494,180 @@ func validateParentsNoSymlink(filePath string) error {
 // filesystem object with unchanged size and modification time.
 func SameSnapshot(first os.FileInfo, second os.FileInfo) bool {
 	return sameFileSnapshot(first, second)
+}
+
+// WritePrivateFileAt atomically writes a file relative to an already-open
+// filesystem root. Every parent component is opened and verified without
+// following symlinks. expected is the destination snapshot captured earlier;
+// nil means the destination must still be absent. Existing permission bits are
+// preserved, while newly created files use mode 0600.
+func WritePrivateFileAt(root *os.Root, relative string, data []byte, expected os.FileInfo, expectedContent []byte) error {
+	if root == nil {
+		return fmt.Errorf("filesystem root is nil")
+	}
+	name, err := cleanRootRelativePath(relative)
+	if err != nil || name == "." {
+		if err == nil {
+			err = fmt.Errorf("a destination file path is required")
+		}
+		return err
+	}
+	parentName := filepath.Dir(name)
+	base := filepath.Base(name)
+	parentRoot, err := openRootDirectoryAt(root, parentName)
+	if err != nil {
+		return err
+	}
+	defer parentRoot.Close()
+
+	initial, initialErr := parentRoot.Lstat(base)
+	mode := os.FileMode(0600)
+	if expected == nil {
+		if initialErr == nil {
+			return fmt.Errorf("%s appeared after it was inspected", relative)
+		}
+		if !os.IsNotExist(initialErr) {
+			return initialErr
+		}
+	} else {
+		if initialErr != nil {
+			return fmt.Errorf("%s changed after it was inspected: %w", relative, initialErr)
+		}
+		if !initial.Mode().IsRegular() || initial.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s must be a regular, non-symlink file", relative)
+		}
+		if !sameFileSnapshot(expected, initial) {
+			return fmt.Errorf("%s changed after it was inspected", relative)
+		}
+		readLimit := int64(len(expectedContent))
+		if readLimit < 1 {
+			readLimit = 1
+		}
+		currentContent, readErr := ReadRegularFileAt(parentRoot, base, expected, readLimit)
+		if readErr != nil || !bytes.Equal(currentContent, expectedContent) {
+			return fmt.Errorf("%s content changed after it was inspected", relative)
+		}
+		mode = initial.Mode().Perm()
+	}
+
+	var temporaryName string
+	var temporary *os.File
+	for attempt := 0; attempt < 8; attempt++ {
+		var random [16]byte
+		if _, err := rand.Read(random[:]); err != nil {
+			return err
+		}
+		temporaryName = ".buildveil-tmp-" + hex.EncodeToString(random[:])
+		temporary, err = parentRoot.OpenFile(temporaryName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err == nil {
+			break
+		}
+		if !os.IsExist(err) {
+			return err
+		}
+	}
+	if temporary == nil {
+		return fmt.Errorf("could not allocate a unique temporary file for %s", relative)
+	}
+	defer parentRoot.Remove(temporaryName)
+	defer temporary.Close()
+	if _, err := temporary.Write(data); err != nil {
+		return err
+	}
+	// Keep the temporary file private until after the atomic rename. Applying
+	// the destination's shared permission bits to the temporary path would
+	// briefly expose the new content under a predictable directory listing.
+	if err := temporary.Sync(); err != nil {
+		return err
+	}
+
+	current, currentErr := parentRoot.Lstat(base)
+	if expected == nil {
+		if currentErr == nil {
+			return fmt.Errorf("%s appeared before atomic creation", relative)
+		}
+		if !os.IsNotExist(currentErr) {
+			return currentErr
+		}
+	} else if currentErr != nil || !current.Mode().IsRegular() || current.Mode()&os.ModeSymlink != 0 || !sameFileSnapshot(expected, current) {
+		return fmt.Errorf("%s changed before atomic replacement", relative)
+	} else {
+		readLimit := int64(len(expectedContent))
+		if readLimit < 1 {
+			readLimit = 1
+		}
+		currentContent, readErr := ReadRegularFileAt(parentRoot, base, expected, readLimit)
+		if readErr != nil || !bytes.Equal(currentContent, expectedContent) {
+			return fmt.Errorf("%s content changed before atomic replacement", relative)
+		}
+	}
+
+	if err := parentRoot.Rename(temporaryName, base); err != nil {
+		return err
+	}
+	// Change permissions through the still-open file handle, not by pathname.
+	// This avoids following a destination symlink swapped in immediately after
+	// the rename.
+	if err := temporary.Chmod(mode); err != nil {
+		return fmt.Errorf("file was replaced securely but its original permission bits could not be restored: %w", err)
+	}
+	if err := temporary.Sync(); err != nil {
+		return err
+	}
+	if err := temporary.Close(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func openRootDirectoryAt(root *os.Root, relative string) (*os.Root, error) {
+	name, err := cleanRootRelativePath(relative)
+	if err != nil {
+		return nil, err
+	}
+	if name == "." {
+		return root.OpenRoot(".")
+	}
+	parts := strings.Split(name, string(os.PathSeparator))
+	current, err := root.OpenRoot(".")
+	if err != nil {
+		return nil, err
+	}
+	for _, part := range parts {
+		if part == "" || part == "." || part == ".." {
+			_ = current.Close()
+			return nil, fmt.Errorf("invalid parent directory path %q", relative)
+		}
+		before, statErr := current.Lstat(part)
+		if statErr != nil {
+			_ = current.Close()
+			return nil, statErr
+		}
+		if before.Mode()&os.ModeSymlink != 0 || !before.IsDir() {
+			_ = current.Close()
+			return nil, fmt.Errorf("parent component %s is not a real directory", part)
+		}
+		next, openErr := current.OpenRoot(part)
+		if openErr != nil {
+			_ = current.Close()
+			return nil, openErr
+		}
+		opened, statErr := next.Stat(".")
+		after, afterErr := current.Lstat(part)
+		if statErr != nil || afterErr != nil || after.Mode()&os.ModeSymlink != 0 || !after.IsDir() ||
+			!sameFileSnapshot(before, opened) || !sameFileSnapshot(opened, after) {
+			_ = next.Close()
+			_ = current.Close()
+			if statErr != nil {
+				return nil, statErr
+			}
+			if afterErr != nil {
+				return nil, afterErr
+			}
+			return nil, fmt.Errorf("parent component %s changed while it was being opened", part)
+		}
+		_ = current.Close()
+		current = next
+	}
+	return current, nil
 }

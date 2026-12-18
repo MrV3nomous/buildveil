@@ -313,9 +313,13 @@ func analyzeInlineDockerfile(result *scan.Result, content string) error {
 
 	for _, check := range dockerfile.CheckSourcesWithMetadata(instructions, included, excluded, metadataPaths) {
 		result.CopyChecks = append(result.CopyChecks, scan.CopyCheck{Line: check.Line, Instruction: check.Instruction, Source: check.Source, Status: check.Status, Reason: check.Reason})
-		if check.Status == "EXCLUDED" || check.Status == "MISSING" || check.Status == "METADATA" {
+		switch check.Status {
+		case "EXCLUDED", "MISSING", "METADATA":
 			result.Findings = append(result.Findings, composeFinding("<inline Dockerfile>", check.Line, "dockerfile-source-"+strings.ToLower(check.Status), "high", check.Reason))
+		case "UNCHECKED":
+			result.Findings = append(result.Findings, composeFinding("<inline Dockerfile>", check.Line, "dockerfile-source-unchecked", "medium", check.Reason))
 		}
+
 	}
 	diagnostics := dockerfile.AnalyzeInstructions(instructions)
 	result.Diagnostics = append(result.Diagnostics, diagnostics...)

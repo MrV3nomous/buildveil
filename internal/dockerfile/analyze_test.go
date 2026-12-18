@@ -620,3 +620,52 @@ COPY --exclude '[a-z]*' ["file name.txt", "/app/file name.txt"]
 		}
 	}
 }
+
+func TestCheckSourcesRedactsCredentialBearingRemoteSources(t *testing.T) {
+	credential := "synthetic-password-value"
+	url := "https://synthetic-user:" + credential + "@registry.example/archive?access_token=short"
+	checks := CheckSources(
+		[]Instruction{{Name: "ADD", Line: 1, Args: []string{url, "/tmp/"}}},
+		map[string]bool{},
+		nil,
+	)
+	if len(checks) != 1 || checks[0].Status != "UNCHECKED" {
+		t.Fatalf("expected one unresolved remote source check, got %#v", checks)
+	}
+	if strings.Contains(checks[0].Source, credential) || strings.Contains(checks[0].Source, "synthetic-user") || strings.Contains(checks[0].Source, "access_token=short") {
+		t.Fatalf("credential-bearing source leaked into CopyCheck: %#v", checks[0])
+	}
+}
+
+func TestCheckSourcesDoesNotEchoCredentialBearingFromReference(t *testing.T) {
+	credential := "ghp_" + strings.Repeat("a", 30)
+	checks := CheckSources(
+		[]Instruction{{Name: "COPY", Line: 1, Args: []string{"--from=registry.example/" + credential, "/out", "/app"}}},
+		map[string]bool{},
+		nil,
+	)
+	if len(checks) != 1 || checks[0].Status != "UNCHECKED" {
+		t.Fatalf("expected one unresolved stage source check, got %#v", checks)
+	}
+	if strings.Contains(checks[0].Reason, credential) || strings.Contains(checks[0].Source, credential) {
+		t.Fatalf("credential-bearing --from reference leaked: %#v", checks[0])
+	}
+}
+
+func TestAnalyzeInstructionsRedactsCredentialLikeStageAliases(t *testing.T) {
+	alias := "ghp_" + strings.Repeat("a", 30)
+	instructions := []Instruction{
+		{Name: "FROM", Line: 1, Args: []string{"scratch", "AS", alias}},
+		{Name: "FROM", Line: 2, Args: []string{"scratch", "AS", alias}},
+	}
+	diagnostics := AnalyzeInstructions(instructions)
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Rule == "BVF-STAGE-001" {
+			if strings.Contains(diagnostic.Message, alias) || !strings.Contains(diagnostic.Message, "[REDACTED]") {
+				t.Fatalf("credential-like stage alias leaked through a diagnostic: %#v", diagnostic)
+			}
+			return
+		}
+	}
+	t.Fatalf("expected duplicate-stage diagnostic: %#v", diagnostics)
+}

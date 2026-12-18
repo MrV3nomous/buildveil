@@ -26,15 +26,16 @@ const (
 )
 
 type Options struct {
-	Root            string
-	Dockerfile      string
-	MaxFileBytes    int64
-	MaxContextBytes int64
-	MaxContextFiles int
-	Top             int
-	IncludeExcluded bool
-	ContextOnly     bool
-	IgnoreContents  *string
+	Root                   string
+	Dockerfile             string
+	MaxFileBytes           int64
+	MaxContextBytes        int64
+	MaxContextFiles        int
+	Top                    int
+	IncludeExcluded        bool
+	ContextOnly            bool
+	IgnoreContents         *string
+	TrackPrunedDirectories bool
 }
 
 type Finding struct {
@@ -103,6 +104,12 @@ type Result struct {
 	CopyChecks        []CopyCheck             `json:"copy_checks"`
 	Findings          []Finding               `json:"findings"`
 	Diagnostics       []dockerfile.Diagnostic `json:"dockerfile_diagnostics"`
+	// RootInfo and IgnoreInfo are in-process snapshots used to bind remediation
+	// to the exact context and ignore file inspected by this scan.
+	RootInfo          os.FileInfo `json:"-"`
+	IgnoreInfo        os.FileInfo `json:"-"`
+	IgnoreDigest      []byte      `json:"-"`
+	PrunedDirectories []string    `json:"-"`
 }
 
 func Run(options Options) (Result, error) {
@@ -151,6 +158,10 @@ func runWithScanLimits(options Options, inventoryEntryLimit, directoryDepthLimit
 		return Result{}, fmt.Errorf("open build context as a rooted filesystem: %w", err)
 	}
 	defer rootFS.Close()
+	rootInfo, err := rootFS.Stat(".")
+	if err != nil {
+		return Result{}, fmt.Errorf("stat rooted build context: %w", err)
+	}
 	dockerfilePath := filepath.Clean(options.Dockerfile)
 	if options.ContextOnly {
 		dockerfilePath = ""
@@ -184,23 +195,37 @@ func runWithScanLimits(options Options, inventoryEntryLimit, directoryDepthLimit
 		return Result{}, fmt.Errorf("effective ignore file is not a safe regular file")
 	}
 	var matcher ignore.Matcher
+	var activeIgnoreData []byte
 	if options.IgnoreContents != nil {
 		matcher, err = ignore.Parse(*options.IgnoreContents)
-	} else if activeIgnoreExists {
-		ignoreData, readErr := safeio.ReadRegularFileAt(rootFS, activeIgnore, activeIgnoreInfo, 1<<20)
-		if readErr != nil {
-			return Result{}, fmt.Errorf("read effective ignore file safely: %w", readErr)
+		if err == nil && activeIgnoreExists {
+			// Even when evaluating proposed contents, retain and verify the actual
+			// on-disk ignore-file snapshot so a concurrent change cannot make the
+			// current/proposed comparison refer to different project states.
+			activeIgnoreData, err = safeio.ReadRegularFileAt(rootFS, activeIgnore, activeIgnoreInfo, 1<<20)
 		}
-		matcher, err = ignore.Parse(string(ignoreData))
+	} else if activeIgnoreExists {
+		activeIgnoreData, err = safeio.ReadRegularFileAt(rootFS, activeIgnore, activeIgnoreInfo, 1<<20)
+		if err == nil {
+			matcher, err = ignore.Parse(string(activeIgnoreData))
+		}
 	}
 	if err != nil {
 		return Result{}, err
+	}
+	var ignoreDigest []byte
+	if activeIgnoreExists {
+		digest := sha256.Sum256(activeIgnoreData)
+		ignoreDigest = append([]byte(nil), digest[:]...)
 	}
 	result := Result{
 		SchemaVersion: "1.0",
 		Root:          root,
 		Dockerfile:    dockerfilePath,
 		IgnoreFile:    activeIgnore,
+		RootInfo:      rootInfo,
+		IgnoreInfo:    activeIgnoreInfo,
+		IgnoreDigest:  ignoreDigest,
 		Files:         make([]FileEntry, 0),
 		CopyChecks:    make([]CopyCheck, 0),
 		Findings:      make([]Finding, 0),
@@ -272,6 +297,9 @@ func runWithScanLimits(options Options, inventoryEntryLimit, directoryDepthLimit
 				metadataBelow = metadataBelow || (customIgnore != "" && strings.HasPrefix(customIgnore, relative+"/"))
 				if !metadataBelow && !matcher.MayReincludeBelow(relative) {
 					result.Summary.DirectoriesPruned++
+					if options.TrackPrunedDirectories {
+						result.PrunedDirectories = append(result.PrunedDirectories, relative)
+					}
 					return filepath.SkipDir
 				}
 			} else {
@@ -327,12 +355,14 @@ func runWithScanLimits(options Options, inventoryEntryLimit, directoryDepthLimit
 			result.Summary.ExcludedBytes += fileInfo.Size()
 			ignoredPaths[relative] = true
 		}
+		ignoreMetadata := relative == ".dockerignore" || relative == activeIgnore || (customIgnore != "" && relative == customIgnore)
+		inspectContent := included && (!metadata || ignoreMetadata)
 		if included && exceedsContextBudget(options, result.Summary) {
 			contextBudgetExceeded = true
 			result.Summary.ContextLimitExceeded = true
 			result.Summary.Incomplete = true
 			fileEntry.InspectionNote = "Inventory stopped because the configured build-context budget was exceeded."
-			if !metadata && fileInfo.Size() <= options.MaxFileBytes {
+			if inspectContent && fileInfo.Size() <= options.MaxFileBytes {
 				result.Summary.FilesSkipped++
 			}
 			result.Files = append(result.Files, fileEntry)
@@ -347,6 +377,8 @@ func runWithScanLimits(options Options, inventoryEntryLimit, directoryDepthLimit
 			for _, match := range pathFindings {
 				result.Findings = append(result.Findings, newFinding(relative, 0, match.Rule, match.Severity, "Sensitive-looking file path is included in the build context."))
 			}
+		}
+		if inspectContent {
 			if fileInfo.Size() > options.MaxFileBytes {
 				fileEntry.InspectionNote = fmt.Sprintf("File exceeds the %d-byte content inspection limit.", options.MaxFileBytes)
 				result.Summary.FilesSkipped++
@@ -371,6 +403,30 @@ func runWithScanLimits(options Options, inventoryEntryLimit, directoryDepthLimit
 			return Result{}, inventoryErr
 		}
 		return Result{}, walkErr
+	}
+	// The open Root keeps traversal contained even if its original pathname is
+	// replaced. Before returning a result that names that pathname, verify it
+	// still resolves to the exact directory snapshot that was scanned.
+	verifiedRoot, rootVerifyErr := safeio.OpenDirectoryRoot(root)
+	if rootVerifyErr != nil {
+		return Result{}, fmt.Errorf("build context root changed during inventory: %w", rootVerifyErr)
+	}
+	verifiedRootInfo, rootStatErr := verifiedRoot.Stat(".")
+	_ = verifiedRoot.Close()
+	if rootStatErr != nil || !safeio.SameSnapshot(rootInfo, verifiedRootInfo) {
+		return Result{}, fmt.Errorf("build context root changed during inventory")
+	}
+	verifiedIgnoreInfo, verifyIgnoreErr := safeio.LstatBeneathNoSymlinkParents(rootFS, activeIgnore)
+	if activeIgnoreExists {
+		if verifyIgnoreErr != nil || !safeio.SameSnapshot(activeIgnoreInfo, verifiedIgnoreInfo) {
+			return Result{}, fmt.Errorf("effective Docker ignore file changed during context inventory")
+		}
+		verifiedData, readErr := safeio.ReadRegularFileAt(rootFS, activeIgnore, activeIgnoreInfo, 1<<20)
+		if readErr != nil || !bytes.Equal(activeIgnoreData, verifiedData) {
+			return Result{}, fmt.Errorf("effective Docker ignore file content changed during context inventory")
+		}
+	} else if verifyIgnoreErr == nil || !os.IsNotExist(verifyIgnoreErr) {
+		return Result{}, fmt.Errorf("effective Docker ignore file appeared or became unverifiable during context inventory")
 	}
 	if contextBudgetExceeded {
 		message := "Build-context inventory stopped because a configured resource budget was exceeded; this scan is incomplete."

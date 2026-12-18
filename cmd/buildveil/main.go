@@ -194,8 +194,7 @@ func main() {
 	fixOutput := ""
 	if *fix {
 		changes := remediation.Suggest(result)
-		ignorePath := filepath.Join(result.Root, filepath.FromSlash(result.IgnoreFile))
-		fixOutput, err = remediation.Apply(ignorePath, changes, *dryRun)
+		fixOutput, err = remediation.ApplyAt(result.Root, result.IgnoreFile, changes, *dryRun, result.RootInfo, result.IgnoreInfo, result.IgnoreDigest)
 		if err != nil {
 			fail(err)
 		}
@@ -386,13 +385,33 @@ func applyPolicy(result *scan.Result, config policy.Config) {
 		if result.Root == "" {
 			filtered = append(filtered, policyFinding(policyPath, "policy-dockerignore-unverifiable", "The effective Docker ignore file could not be verified because the build context was not scanned.", config.Suppressed("policy-dockerignore-unverifiable")))
 		} else {
-			ignorePath := filepath.Join(result.Root, filepath.FromSlash(policyPath))
-			info, statErr := os.Lstat(ignorePath)
-			switch {
-			case errors.Is(statErr, os.ErrNotExist):
-				filtered = append(filtered, policyFinding(policyPath, "policy-require-dockerignore", "Policy requires an effective Docker ignore file.", config.Suppressed("policy-require-dockerignore")))
-			case statErr != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0:
-				filtered = append(filtered, policyFinding(policyPath, "policy-dockerignore-unverifiable", "The effective Docker ignore file is not a safe regular file and could not satisfy policy.", config.Suppressed("policy-dockerignore-unverifiable")))
+			root, rootErr := safeio.OpenDirectoryRoot(result.Root)
+			if rootErr != nil {
+				filtered = append(filtered, policyFinding(policyPath, "policy-dockerignore-unverifiable", "The build context changed or could not be safely reopened; the effective ignore file could not satisfy policy.", config.Suppressed("policy-dockerignore-unverifiable")))
+			} else {
+				rootInfo, rootStatErr := root.Stat(".")
+				if rootStatErr != nil || result.RootInfo == nil || !safeio.SameSnapshot(result.RootInfo, rootInfo) {
+					filtered = append(filtered, policyFinding(policyPath, "policy-dockerignore-unverifiable", "The build context changed after scanning; the effective ignore file could not satisfy policy.", config.Suppressed("policy-dockerignore-unverifiable")))
+				} else {
+					info, statErr := safeio.LstatBeneathNoSymlinkParents(root, policyPath)
+					switch {
+					case errors.Is(statErr, os.ErrNotExist) && result.IgnoreInfo == nil:
+						filtered = append(filtered, policyFinding(policyPath, "policy-require-dockerignore", "Policy requires an effective Docker ignore file.", config.Suppressed("policy-require-dockerignore")))
+					case errors.Is(statErr, os.ErrNotExist) && result.IgnoreInfo != nil:
+						filtered = append(filtered, policyFinding(policyPath, "policy-dockerignore-unverifiable", "The effective Docker ignore file disappeared after scanning and could not satisfy policy.", config.Suppressed("policy-dockerignore-unverifiable")))
+					case statErr != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0:
+						filtered = append(filtered, policyFinding(policyPath, "policy-dockerignore-unverifiable", "The effective Docker ignore file is not a safe regular file and could not satisfy policy.", config.Suppressed("policy-dockerignore-unverifiable")))
+					case result.IgnoreInfo == nil || !safeio.SameSnapshot(result.IgnoreInfo, info) || len(result.IgnoreDigest) != sha256.Size:
+						filtered = append(filtered, policyFinding(policyPath, "policy-dockerignore-unverifiable", "The effective Docker ignore file appeared or changed after scanning and could not satisfy policy.", config.Suppressed("policy-dockerignore-unverifiable")))
+					default:
+						data, readErr := safeio.ReadRegularFileAt(root, policyPath, info, 1<<20)
+						actualDigest := sha256.Sum256(data)
+						if readErr != nil || !bytes.Equal(result.IgnoreDigest, actualDigest[:]) {
+							filtered = append(filtered, policyFinding(policyPath, "policy-dockerignore-unverifiable", "The effective Docker ignore file content changed after scanning and could not satisfy policy.", config.Suppressed("policy-dockerignore-unverifiable")))
+						}
+					}
+				}
+				_ = root.Close()
 			}
 		}
 	}
