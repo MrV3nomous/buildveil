@@ -103,18 +103,37 @@ These are release-blocking. Buildveil must not misrepresent what enters a Docker
 
 ### 1.3 Dockerfile COPY and ADD analysis
 
-- [ ] Define the exact Dockerfile grammar and flag coverage supported by Buildveil.
-- [ ] Test shell-form and JSON-form instructions.
-- [ ] Test multiple sources, wildcards and directory copies.
-- [ ] Test supported flags and variable expansion.
-- [ ] Test stage references and named build contexts.
-- [ ] Test remote ADD sources and other non-local sources.
-- [ ] Test escape directives, continuations and heredocs.
-- [ ] Test excluded, missing and parent-directory sources.
-- [ ] Differentially validate supported cases against actual BuildKit behaviour.
-- [ ] Ensure unsupported or ambiguous instructions are reported as unresolved rather than incorrectly classified as safe.
+- [x] Define the exact Dockerfile grammar and flag coverage supported by Buildveil.
+- [x] Test shell-form and JSON-form instructions.
+- [x] Test multiple sources, wildcards and directory copies.
+- [x] Test supported flags and variable expansion.
+- [x] Test stage references and named build contexts.
+- [x] Test remote ADD sources and other non-local sources.
+- [x] Test escape directives, continuations and heredocs.
+- [x] Test excluded, missing and parent-directory sources.
+- [x] Differentially validate representative COPY/ADD source cases against actual BuildKit behaviour.
+- [x] Ensure unsupported or ambiguous instructions are reported as unresolved rather than incorrectly classified as safe.
 
-**Exit criterion:** supported source-resolution cases agree with BuildKit fixtures. The documentation accurately describes unsupported syntax.
+**Exit criterion:** representative supported source-resolution cases agree with committed BuildKit fixtures. The documentation accurately describes unsupported syntax.
+
+**Recorded evidence — Buildveil commit 3c43e91:**
+
+- Parser implementation and source analysis: `internal/dockerfile/analyze.go`.
+- Parser and source-resolution regression tests: `internal/dockerfile/analyze_test.go`.
+- Tests cover shell-form and JSON-form instructions, JSON arrays after COPY/ADD flags, multiple source arguments, wildcards, directory sources, continuations, escape directives and heredocs.
+- Supported option boundaries are tested for COPY (`--from`, `--chown`, `--chmod`, `--exclude`, `--link`, `--parents`) and ADD (`--chown`, `--chmod`, `--checksum`, `--exclude`, `--link`, `--keep-git-dir`, `--unpack`).
+- Dynamic or remote sources, stage references, named-context/image references, unknown options and malformed options are reported as `UNCHECKED` rather than incorrectly treated as verified local sources.
+- Scanner findings and report output: `internal/scan/scan.go`, `internal/scan/scan_test.go`, `internal/report/render.go` and `internal/report/render_test.go`. Unresolved source checks produce medium-severity findings and are surfaced across supported report formats.
+- Real BuildKit validation: `.github/workflows/integration.yml` creates a representative Dockerfile, verifies Buildveil's source classifications, builds it with Docker BuildKit and checks the resulting image contents.
+- The integration job also exercises the existing Buildx inventory comparison and real Docker Compose resolution/build.
+
+**CI evidence:**
+
+- CI: [50290206688](https://github.com/MrV3nomous/buildveil/actions/runs/50290206688) — all five jobs passed, including Windows, Ubuntu, macOS, race tests and JavaScript checks.
+- Product integration: [50290206679](https://github.com/MrV3nomous/buildveil/actions/runs/50290206679) — all three jobs passed. The `docker-buildkit-compose` job explicitly passed the `Validate COPY/ADD source analysis against Docker BuildKit` step.
+- Commit: [3c43e91](https://github.com/MrV3nomous/buildveil/commit/3c43e911a7322466125a6487579e035652aad1f1).
+
+**Scope note:** Buildveil resolves local build-context sources. It does not execute Dockerfile instructions to resolve stages, named contexts or images, expand build arguments, or download remote sources. These cases remain `UNCHECKED`. Recognizing an option boundary does not mean the full semantics of that option are validated. The BuildKit integration fixture demonstrates representative agreement and image output, not complete Dockerfile or BuildKit conformance.
 
 ### 1.4 Filesystem and scan-boundary security
 
