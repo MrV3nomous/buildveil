@@ -34,10 +34,10 @@ func TestCheckSourcesDistinguishesIncludedExcludedMissingAndExternal(t *testing.
 		{Name: "ADD", Line: 5, Args: []string{"https://example.com/a.tgz", "/tmp"}},
 	}
 	checks := CheckSources(instructions, map[string]bool{"src/": true, "src/main.go": true}, map[string]bool{"private/": true, "private/key.pem": true})
-	if len(checks) != 4 {
-		t.Fatalf("expected 4 local source checks, got %#v", checks)
+	if len(checks) != 5 {
+		t.Fatalf("expected 5 source checks including unresolved stage sources, got %#v", checks)
 	}
-	want := []string{"OK", "EXCLUDED", "MISSING", "UNCHECKED"}
+	want := []string{"OK", "EXCLUDED", "MISSING", "UNCHECKED", "UNCHECKED"}
 	for index := range want {
 		if checks[index].Status != want[index] {
 			t.Fatalf("check %d: expected %s, got %#v", index, want[index], checks[index])
@@ -321,6 +321,302 @@ func TestCheckSourcesRecognizesCaseInsensitiveAndGitRemoteSources(t *testing.T) 
 	for index, check := range checks {
 		if check.Status != "UNCHECKED" {
 			t.Errorf("check %d: expected UNCHECKED, got %#v", index, check)
+		}
+	}
+}
+
+func TestParseSupportsJSONFormAfterCopyFlags(t *testing.T) {
+	content := `FROM scratch
+COPY --chmod=755 ["file name.txt", "/app/file name.txt"]
+`
+
+	instructions, err := ParseContent(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(instructions) != 2 {
+		t.Fatalf("expected two instructions, got %#v", instructions)
+	}
+
+	want := []string{
+		"--chmod=755",
+		"file name.txt",
+		"/app/file name.txt",
+	}
+
+	got := instructions[1].Args
+	if len(got) != len(want) {
+		t.Fatalf("expected args %#v, got %#v", want, got)
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Errorf("argument %d: expected %q, got %q", index, want[index], got[index])
+		}
+	}
+}
+
+func TestCheckSourcesReportsFromSourcesAsUnchecked(t *testing.T) {
+	instructions := []Instruction{
+		{
+			Name: "COPY",
+			Line: 1,
+			Args: []string{"--from=build", "/out/app", "/usr/local/bin/app"},
+		},
+		{
+			Name: "COPY",
+			Line: 2,
+			Args: []string{"--from", "assets", "logo.svg", "/app/logo.svg"},
+		},
+		{
+			Name: "COPY",
+			Line: 3,
+			Args: []string{"--from=nginx:latest", "/etc/nginx/nginx.conf", "/nginx.conf"},
+		},
+	}
+
+	checks := CheckSources(
+		instructions,
+		map[string]bool{"README.md": true},
+		nil,
+	)
+
+	wantSources := []string{
+		"/out/app",
+		"logo.svg",
+		"/etc/nginx/nginx.conf",
+	}
+
+	if len(checks) != len(wantSources) {
+		t.Fatalf("expected %d source checks, got %#v", len(wantSources), checks)
+	}
+
+	for index, check := range checks {
+		if check.Source != wantSources[index] {
+			t.Errorf("check %d: expected source %q, got %q", index, wantSources[index], check.Source)
+		}
+		if check.Status != "UNCHECKED" {
+			t.Errorf("check %d: expected UNCHECKED, got %#v", index, check)
+		}
+		if check.Reason == "" {
+			t.Errorf("check %d: expected an explanation for the unresolved source", index)
+		}
+	}
+}
+
+func TestParseSupportsMultipleFlagsBeforeJSONForm(t *testing.T) {
+	content := `FROM scratch
+COPY --chown 1000:1000 --chmod=755 ["file name.txt", "/app/file name.txt"]
+`
+
+	instructions, err := ParseContent(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(instructions) != 2 {
+		t.Fatalf("expected two instructions, got %#v", instructions)
+	}
+
+	want := []string{
+		"--chown",
+		"1000:1000",
+		"--chmod=755",
+		"file name.txt",
+		"/app/file name.txt",
+	}
+
+	got := instructions[1].Args
+	if len(got) != len(want) {
+		t.Fatalf("expected args %#v, got %#v", want, got)
+	}
+
+	for index := range want {
+		if got[index] != want[index] {
+			t.Errorf("argument %d: expected %q, got %q", index, want[index], got[index])
+		}
+	}
+}
+
+func TestCheckSourcesHandlesSupportedCopyAndAddFlags(t *testing.T) {
+	instructions := []Instruction{
+		{
+			Name: "COPY",
+			Line: 1,
+			Args: []string{
+				"--chown", "1000:1000",
+				"--chmod=755",
+				"--link",
+				"--exclude", "*.tmp",
+				"--parents",
+				"src/app.go",
+				"config.json",
+				"/app/",
+			},
+		},
+		{
+			Name: "ADD",
+			Line: 2,
+			Args: []string{
+				"--keep-git-dir",
+				"--checksum=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"--unpack=false",
+				"--exclude", "*.md",
+				"archive.tar",
+				"/opt/",
+			},
+		},
+	}
+
+	files := map[string]bool{
+		"src/app.go":  true,
+		"config.json": true,
+		"archive.tar": true,
+	}
+
+	checks := CheckSources(instructions, files, nil)
+
+	wantSources := []string{
+		"src/app.go",
+		"config.json",
+		"archive.tar",
+	}
+
+	if len(checks) != len(wantSources) {
+		t.Fatalf("expected %d source checks, got %#v", len(wantSources), checks)
+	}
+
+	for index, check := range checks {
+		if check.Source != wantSources[index] {
+			t.Errorf("check %d: expected source %q, got %#v", index, wantSources[index], check)
+		}
+		if check.Status != "OK" {
+			t.Errorf("check %d: expected OK, got %#v", index, check)
+		}
+	}
+}
+
+func TestCheckSourcesKeepsVariableExpandedSourcesUnchecked(t *testing.T) {
+	instructions := []Instruction{
+		{
+			Name: "COPY",
+			Line: 1,
+			Args: []string{"$APP_SOURCE", "/app/"},
+		},
+		{
+			Name: "COPY",
+			Line: 2,
+			Args: []string{"${APP_SOURCE}/config.json", "/app/"},
+		},
+		{
+			Name: "ADD",
+			Line: 3,
+			Args: []string{"${ARCHIVE_URL}", "/tmp/"},
+		},
+	}
+
+	checks := CheckSources(
+		instructions,
+		map[string]bool{"README.md": true},
+		nil,
+	)
+
+	if len(checks) != 3 {
+		t.Fatalf("expected three source checks, got %#v", checks)
+	}
+
+	for index, check := range checks {
+		if check.Status != "UNCHECKED" {
+			t.Errorf("check %d: variable-expanded source must remain UNCHECKED, got %#v", index, check)
+		}
+		if check.Reason == "" {
+			t.Errorf("check %d: expected an explanation for unresolved variable expansion", index)
+		}
+	}
+}
+
+func TestCheckSourcesDoesNotTrustUnknownOrMalformedFlags(t *testing.T) {
+	instructions := []Instruction{
+		{
+			Name: "COPY",
+			Line: 1,
+			Args: []string{"--future-option=true", "src.txt", "/app/src.txt"},
+		},
+		{
+			Name: "COPY",
+			Line: 2,
+			Args: []string{"--chown=", "src.txt", "/app/src.txt"},
+		},
+		{
+			Name: "COPY",
+			Line: 3,
+			Args: []string{"--link=perhaps", "src.txt", "/app/src.txt"},
+		},
+	}
+
+	checks := CheckSources(
+		instructions,
+		map[string]bool{"src.txt": true},
+		nil,
+	)
+
+	if len(checks) != len(instructions) {
+		t.Fatalf("expected one unresolved check per unsupported instruction, got %#v", checks)
+	}
+
+	for index, check := range checks {
+		if check.Status != "UNCHECKED" {
+			t.Errorf("instruction %d: expected UNCHECKED, got %#v", index, check)
+		}
+		if check.Reason == "" {
+			t.Errorf("instruction %d: expected an explanation for the unsupported or malformed flag", index)
+		}
+	}
+}
+
+func TestParseDoesNotMisinterpretBracketInRUNShellForm(t *testing.T) {
+	content := `FROM scratch
+RUN --mount=type=cache,target=/root/.cache printf '%s\n' '[cache]'
+`
+
+	instructions, err := ParseContent(content)
+	if err != nil {
+		t.Fatalf("shell-form RUN with bracketed text should parse: %v", err)
+	}
+
+	if len(instructions) != 2 || instructions[1].Name != "RUN" {
+		t.Fatalf("unexpected instructions: %#v", instructions)
+	}
+}
+
+func TestParseSupportsJSONAfterExcludePatternWithBrackets(t *testing.T) {
+	content := `FROM scratch
+COPY --exclude '[a-z]*' ["file name.txt", "/app/file name.txt"]
+`
+
+	instructions, err := ParseContent(content)
+	if err != nil {
+		t.Fatalf("COPY with bracketed exclude pattern should parse: %v", err)
+	}
+
+	if len(instructions) != 2 {
+		t.Fatalf("expected two instructions, got %#v", instructions)
+	}
+
+	want := []string{
+		"--exclude",
+		"[a-z]*",
+		"file name.txt",
+		"/app/file name.txt",
+	}
+
+	got := instructions[1].Args
+	if len(got) != len(want) {
+		t.Fatalf("expected args %#v, got %#v", want, got)
+	}
+
+	for index := range want {
+		if got[index] != want[index] {
+			t.Errorf("argument %d: expected %q, got %q", index, want[index], got[index])
 		}
 	}
 }

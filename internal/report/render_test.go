@@ -76,3 +76,86 @@ func TestHTMLFindingCountExcludesSuppressedFindings(t *testing.T) {
 		t.Fatal("suppressed finding should not appear in the HTML report")
 	}
 }
+
+func TestDockerfileSourceResolutionAppearsAcrossReports(t *testing.T) {
+	reason := "Source is resolved from a build stage, not the local build context."
+
+	result := scan.Result{
+		Root:       "/tmp/project",
+		Dockerfile: "Dockerfile",
+		CopyChecks: []scan.CopyCheck{
+			{
+				Line:        3,
+				Instruction: "COPY",
+				Source:      "/out/app",
+				Status:      "UNCHECKED",
+				Reason:      reason,
+			},
+		},
+		Findings: []scan.Finding{
+			{
+				Path:        "Dockerfile",
+				Line:        3,
+				Rule:        "dockerfile-source-unchecked",
+				Severity:    "medium",
+				Message:     reason,
+				Fingerprint: "unchecked-copy-source",
+			},
+		},
+	}
+
+	textOutput := Text(result, "")
+	markdownOutput := Markdown(result)
+
+	jsonOutput, err := JSON(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sarifOutput, err := SARIF(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	githubOutput := GitHub(result)
+
+	htmlOutput, err := HTML(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	outputs := map[string]string{
+		"text":     textOutput,
+		"markdown": markdownOutput,
+		"json":     string(jsonOutput),
+		"sarif":    string(sarifOutput),
+		"github":   githubOutput,
+		"html":     htmlOutput,
+	}
+
+	for name, output := range outputs {
+		if !strings.Contains(output, "dockerfile-source-unchecked") &&
+			name != "text" && name != "markdown" && name != "html" && name != "json" {
+			t.Errorf("%s report does not expose the unresolved-source finding", name)
+		}
+	}
+
+	for _, name := range []string{"text", "markdown", "json", "html"} {
+		output := outputs[name]
+		if !strings.Contains(output, "UNCHECKED") ||
+			!strings.Contains(output, "/out/app") ||
+			!strings.Contains(output, reason) {
+			t.Errorf("%s report omits unresolved source details", name)
+		}
+	}
+
+	if !strings.Contains(outputs["sarif"], `"level": "warning"`) ||
+		!strings.Contains(outputs["sarif"], "dockerfile-source-unchecked") {
+		t.Errorf("SARIF must expose the unresolved source as a warning: %s", outputs["sarif"])
+	}
+
+	if !strings.Contains(outputs["github"], "::warning") ||
+		!strings.Contains(outputs["github"], "dockerfile-source-unchecked") {
+		t.Errorf("GitHub output must expose the unresolved source as a warning: %s", outputs["github"])
+	}
+}

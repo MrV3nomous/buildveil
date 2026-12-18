@@ -111,7 +111,7 @@ func ParseContent(content string) ([]Instruction, error) {
 		if len(match) != 3 {
 			return nil, fmt.Errorf("Dockerfile line %d: invalid instruction syntax", startLine)
 		}
-		args, parseErr := splitArgs(match[2], escape)
+		args, parseErr := splitArgs(match[1], match[2], escape)
 		if parseErr != nil {
 			return nil, fmt.Errorf("Dockerfile line %d: %w", startLine, parseErr)
 		}
@@ -136,7 +136,7 @@ func ParseContent(content string) ([]Instruction, error) {
 		if len(match) != 3 {
 			return nil, fmt.Errorf("Dockerfile line %d: invalid instruction syntax", startLine)
 		}
-		args, parseErr := splitArgs(match[2], escape)
+		args, parseErr := splitArgs(match[1], match[2], escape)
 		if parseErr != nil {
 			return nil, fmt.Errorf("Dockerfile line %d: %w", startLine, parseErr)
 		}
@@ -201,29 +201,100 @@ func dockerfileEscapeCharacter(content string) (rune, error) {
 	return escape, nil
 }
 
-func splitArgs(value string, escapeCharacter rune) ([]string, error) {
+func splitArgs(instructionName, value string, escapeCharacter rune) ([]string, error) {
 	value = strings.TrimSpace(value)
-	if strings.HasPrefix(value, "[") {
-		var args []string
-		if err := json.Unmarshal([]byte(value), &args); err != nil {
-			return nil, fmt.Errorf("invalid JSON instruction: %w", err)
-		}
-		return args, nil
+
+	if args, matched, err := splitJSONArray(value); matched || err != nil {
+		return args, err
 	}
+
+	switch strings.ToUpper(instructionName) {
+	case "COPY", "ADD":
+		if args, matched, err := splitJSONArrayAfterFlags(instructionName, value, escapeCharacter); matched || err != nil {
+			return args, err
+		}
+	}
+
+	return splitShellArgs(value, escapeCharacter)
+}
+
+func splitJSONArray(value string) ([]string, bool, error) {
+	value = strings.TrimSpace(value)
+	if !strings.HasPrefix(value, "[") {
+		return nil, false, nil
+	}
+
+	var raw []json.RawMessage
+	if err := json.Unmarshal([]byte(value), &raw); err != nil {
+		return nil, false, nil
+	}
+
+	var args []string
+	if err := json.Unmarshal([]byte(value), &args); err != nil {
+		return nil, true, fmt.Errorf("invalid JSON instruction: %w", err)
+	}
+
+	return args, true, nil
+}
+
+func splitJSONArrayAfterFlags(instructionName, value string, escapeCharacter rune) ([]string, bool, error) {
+	for index := 0; index < len(value); index++ {
+		if value[index] != '[' {
+			continue
+		}
+
+		if index > 0 && value[index-1] != ' ' && value[index-1] != '\t' {
+			continue
+		}
+
+		prefix := strings.TrimSpace(value[:index])
+		prefixArgs, err := splitShellArgs(prefix, escapeCharacter)
+		if err != nil {
+			return nil, false, err
+		}
+
+		if len(prefixArgs) > 0 {
+			remaining, _, issue := parseSourceFlags(Instruction{
+				Name: strings.ToUpper(instructionName),
+				Args: prefixArgs,
+			})
+
+			if issue != "" || len(remaining) != 0 {
+				continue
+			}
+		}
+
+		args, matched, err := splitJSONArray(value[index:])
+		if !matched {
+			continue
+		}
+
+		return append(prefixArgs, args...), true, err
+	}
+
+	return nil, false, nil
+}
+
+func splitShellArgs(value string, escapeCharacter rune) ([]string, error) {
+	value = strings.TrimSpace(value)
+
 	args := make([]string, 0)
 	var token strings.Builder
 	var quote rune
 	escaped := false
+
 	for _, character := range value {
 		if escaped {
 			token.WriteRune(character)
 			escaped = false
 			continue
 		}
+
 		if character == escapeCharacter && quote != '\'' {
 			escaped = true
 			continue
 		}
+
 		if quote != 0 {
 			if character == quote {
 				quote = 0
@@ -232,10 +303,12 @@ func splitArgs(value string, escapeCharacter rune) ([]string, error) {
 			}
 			continue
 		}
+
 		if character == '\'' || character == '"' {
 			quote = character
 			continue
 		}
+
 		if character == ' ' || character == '\t' {
 			if token.Len() > 0 {
 				args = append(args, token.String())
@@ -243,20 +316,24 @@ func splitArgs(value string, escapeCharacter rune) ([]string, error) {
 			}
 			continue
 		}
+
 		token.WriteRune(character)
 	}
+
 	if quote != 0 {
 		return nil, fmt.Errorf("unterminated quote")
 	}
+
 	if escaped {
 		token.WriteRune(escapeCharacter)
 	}
+
 	if token.Len() > 0 {
 		args = append(args, token.String())
 	}
+
 	return args, nil
 }
-
 func Analyze(file string) ([]Diagnostic, error) {
 	instructions, err := Parse(file)
 	if err != nil {
@@ -393,6 +470,123 @@ func CheckSources(instructions []Instruction, files map[string]bool, ignored map
 	return CheckSourcesWithMetadata(instructions, files, ignored, nil)
 }
 
+func sourceFlagSpec(command, name string) (takesValue bool, supported bool) {
+	switch strings.ToUpper(command) {
+	case "COPY":
+		switch name {
+		case "from", "chown", "chmod", "exclude":
+			return true, true
+		case "link", "parents":
+			return false, true
+		}
+	case "ADD":
+		switch name {
+		case "chown", "chmod", "checksum", "exclude":
+			return true, true
+		case "link", "keep-git-dir", "unpack":
+			return false, true
+		}
+	}
+
+	return false, false
+}
+
+// parseSourceFlags separates recognized instruction options from source and
+// destination arguments. An ambiguous or unsupported option is never treated
+// as evidence that a local source has been validated.
+func parseSourceFlags(instruction Instruction) ([]string, string, string) {
+	args := instruction.Args
+	index := 0
+	fromReference := ""
+	issue := ""
+
+	setIssue := func(message string) {
+		if issue == "" {
+			issue = message
+		}
+	}
+
+	for index < len(args) && strings.HasPrefix(args[index], "--") {
+		token := args[index]
+		flagBody := strings.TrimPrefix(token, "--")
+		name, value, hasEquals := strings.Cut(flagBody, "=")
+
+		if name == "" {
+			return nil, fromReference, "An empty source flag was encountered; source resolution is unresolved."
+		}
+
+		takesValue, supported := sourceFlagSpec(instruction.Name, name)
+
+		if !supported {
+			message := fmt.Sprintf(
+				"Unsupported %s flag %q; source resolution is not verified.",
+				strings.ToUpper(instruction.Name),
+				name,
+			)
+			setIssue(message)
+
+			if !hasEquals {
+				// The option may consume the next token. We cannot reliably
+				// identify the source/destination boundary.
+				return nil, fromReference, message
+			}
+
+			index++
+			continue
+		}
+
+		if takesValue {
+			if hasEquals {
+				if value == "" {
+					setIssue(fmt.Sprintf("Flag --%s requires a non-empty value.", name))
+				}
+
+				if name == "from" && value != "" {
+					fromReference = value
+				}
+
+				index++
+				continue
+			}
+
+			if index+1 >= len(args) || strings.HasPrefix(args[index+1], "--") {
+				message := fmt.Sprintf(
+					"Flag --%s requires a value; source resolution is unresolved.",
+					name,
+				)
+				setIssue(message)
+				return nil, fromReference, message
+			}
+
+			value = args[index+1]
+			if value == "" {
+				setIssue(fmt.Sprintf("Flag --%s requires a non-empty value.", name))
+			}
+
+			if name == "from" && value != "" {
+				fromReference = value
+			}
+
+			index += 2
+			continue
+		}
+
+		if hasEquals &&
+			!strings.EqualFold(value, "true") &&
+			!strings.EqualFold(value, "false") {
+			setIssue(fmt.Sprintf(
+				"Boolean flag --%s has invalid value %q; expected true or false.",
+				name,
+				value,
+			))
+		}
+
+		index++
+	}
+
+	return args[index:], fromReference, issue
+}
+
 func CheckSourcesWithMetadata(instructions []Instruction, files map[string]bool, ignored map[string]bool, metadataPaths map[string]bool) []CopyCheck {
 	metadata := make(map[string]struct{}, len(metadataPaths))
 	for path, enabled := range metadataPaths {
@@ -402,77 +596,109 @@ func CheckSourcesWithMetadata(instructions []Instruction, files map[string]bool,
 	}
 
 	checks := make([]CopyCheck, 0)
+
 	for _, instruction := range instructions {
 		if instruction.Name != "COPY" && instruction.Name != "ADD" {
 			continue
 		}
-		args := append([]string{}, instruction.Args...)
-		fromStage := false
-		for len(args) > 0 && strings.HasPrefix(args[0], "--") {
-			flag := args[0]
-			key := strings.SplitN(flag, "=", 2)[0]
-			if key == "--from" {
-				fromStage = true
+
+		args, fromReference, flagIssue := parseSourceFlags(instruction)
+
+		if len(args) < 2 {
+			reason := flagIssue
+			if reason == "" {
+				reason = "Could not determine at least one source and a destination; source resolution is unresolved."
 			}
-			args = args[1:]
-			if !strings.Contains(flag, "=") && (key == "--from" || key == "--chown" || key == "--chmod" || key == "--exclude" || key == "--checksum") && len(args) > 0 {
-				args = args[1:]
-			}
-		}
-		if len(args) < 2 || fromStage {
+
+			checks = append(checks, CopyCheck{
+				Line:        instruction.Line,
+				Instruction: instruction.Name,
+				Status:      "UNCHECKED",
+				Reason:      reason,
+			})
 			continue
 		}
+
 		for _, source := range args[:len(args)-1] {
 			if strings.HasPrefix(source, "<<") {
-				// A Dockerfile heredoc is embedded instruction content, not a
-				// filesystem path in the build context.
+				// A Dockerfile heredoc is embedded content, not a context path.
 				continue
 			}
-			check := CopyCheck{Line: instruction.Line, Instruction: instruction.Name, Source: source}
-			if isDynamicOrRemoteSource(source) {
+
+			check := CopyCheck{
+				Line:        instruction.Line,
+				Instruction: instruction.Name,
+				Source:      source,
+			}
+
+			switch {
+			case flagIssue != "":
+				check.Status = "UNCHECKED"
+				check.Reason = flagIssue
+
+			case fromReference != "":
+				check.Status = "UNCHECKED"
+				check.Reason = fmt.Sprintf(
+					"Source is resolved from --from=%q (a build stage, named context or image), not from the local build context.",
+					fromReference,
+				)
+
+			case isDynamicOrRemoteSource(source):
 				check.Status = "UNCHECKED"
 				check.Reason = "Dynamic or remote source cannot be resolved from the local context."
-				checks = append(checks, check)
-				continue
-			}
-			normalized := normalizeSourcePath(source)
-			if strings.HasPrefix(normalized, "../") || filepath.IsAbs(source) || normalized == ".." {
-				check.Status = "MISSING"
-				check.Reason = "Source resolves outside the local build context."
-				checks = append(checks, check)
-				continue
-			}
-			matched := false
-			matchedMetadata := false
-			for candidate := range files {
-				if !sourceMatches(normalized, candidate) {
-					continue
-				}
-				if _, isMetadata := metadata[normalizeSourcePath(candidate)]; isMetadata {
-					matchedMetadata = true
-					continue
-				}
-				matched = true
-			}
-			switch {
-			case matched:
-				check.Status = "OK"
-			case matchedMetadata:
-				check.Status = "METADATA"
-				check.Reason = "Source is Docker build metadata. Docker sends this file to the builder, but it cannot be copied into the image."
-			case hasIgnoredSource(normalized, ignored):
-				check.Status = "EXCLUDED"
-				check.Reason = "Source exists but is excluded by the effective ignore rules."
+
 			default:
-				check.Status = "MISSING"
-				check.Reason = "No matching local context source was found."
+				normalized := normalizeSourcePath(source)
+
+				if strings.HasPrefix(normalized, "../") ||
+					filepath.IsAbs(source) ||
+					normalized == ".." {
+					check.Status = "MISSING"
+					check.Reason = "Source resolves outside the local build context."
+					checks = append(checks, check)
+					continue
+				}
+
+				matched := false
+				matchedMetadata := false
+
+				for candidate := range files {
+					if !sourceMatches(normalized, candidate) {
+						continue
+					}
+
+					if _, isMetadata := metadata[normalizeSourcePath(candidate)]; isMetadata {
+						matchedMetadata = true
+						continue
+					}
+
+					matched = true
+				}
+
+				switch {
+				case matched:
+					check.Status = "OK"
+
+				case matchedMetadata:
+					check.Status = "METADATA"
+					check.Reason = "Source is Docker build metadata. Docker sends this file to the builder, but it cannot be copied into the image."
+
+				case hasIgnoredSource(normalized, ignored):
+					check.Status = "EXCLUDED"
+					check.Reason = "Source exists but is excluded by the effective ignore rules."
+
+				default:
+					check.Status = "MISSING"
+					check.Reason = "No matching local context source was found."
+				}
 			}
+
 			checks = append(checks, check)
 		}
 	}
+
 	return checks
 }
-
 func hasIgnoredSource(source string, ignored map[string]bool) bool {
 	source = strings.TrimSuffix(normalizeSourcePath(source), "/")
 	for candidate := range ignored {

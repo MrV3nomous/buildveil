@@ -183,6 +183,23 @@ func Markdown(result scan.Result) string {
 		}
 		fmt.Fprintf(&output, "| %s | `%s` | `%s` | %s |\n", markdownEscape(finding.Severity), markdownEscape(finding.Rule), markdownEscape(location), markdownEscape(safeMessage(finding.Message)))
 	}
+	if len(result.CopyChecks) > 0 {
+		output.WriteString("\n## Dockerfile COPY/ADD source validation\n\n")
+		output.WriteString("| Instruction | Line | Source | Status | Details |\n|---|---:|---|---|---|\n")
+		for _, check := range result.CopyChecks {
+			fmt.Fprintf(
+				&output,
+				"| %s | %d | `%s` | **%s** | %s |\n",
+				markdownEscape(check.Instruction),
+				check.Line,
+				markdownEscape(check.Source),
+				markdownEscape(check.Status),
+				markdownEscape(safeMessage(check.Reason)),
+			)
+		}
+		output.WriteByte('\n')
+	}
+
 	output.WriteString("\n## Largest included files\n\n| Path | Bytes |\n|---|---:|\n")
 	for _, entry := range result.Summary.LargestFiles {
 		fmt.Fprintf(&output, "| `%s` | %d |\n", markdownEscape(entry.Path), entry.Bytes)

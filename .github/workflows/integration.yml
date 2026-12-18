@@ -102,6 +102,74 @@ jobs:
 
           echo "Checking Buildveil against BuildKit..."
           diff -u "$expected" "$observed"
+      - name: Validate COPY/ADD source analysis against Docker BuildKit
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          context="$RUNNER_TEMP/buildveil-copy-add-context"
+          archive_source="$RUNNER_TEMP/buildveil-copy-add-archive"
+          report="$RUNNER_TEMP/buildveil-copy-add-report.json"
+
+          mkdir -p "$context" "$archive_source"
+
+          printf 'stage payload\n' > "$context/stage.txt"
+          printf 'space-bearing source\n' > "$context/hello world.txt"
+          printf 'second source\n' > "$context/second.txt"
+          printf 'argument-expanded source\n' > "$context/arg.txt"
+          printf 'archive payload\n' > "$archive_source/payload.txt"
+          tar -cf "$context/archive.tar" -C "$archive_source" payload.txt
+
+          cat > "$context/Dockerfile" <<'DOCKERFILE'
+          FROM scratch AS build
+          COPY stage.txt /out/stage.txt
+          FROM scratch
+          WORKDIR /app
+          COPY --chown=1000:1000 --chmod=0644 ["hello world.txt", "second.txt", "/app/"]
+          COPY --from=build /out/stage.txt /app/stage.txt
+          ARG COPY_SOURCE=arg.txt
+          COPY $COPY_SOURCE /app/arg.txt
+          ADD --chmod=0644 archive.tar /app/
+          DOCKERFILE
+
+          go run ./cmd/buildveil dockerfile lint "$context" --fail-on none --format json > "$report"
+
+          echo "Checking Buildveil's source classifications..."
+          jq -e '
+            (.copy_checks | length == 6) and
+            (.copy_checks[0] | .instruction == "COPY" and .source == "stage.txt" and .status == "OK") and
+            (.copy_checks[1] | .instruction == "COPY" and .source == "hello world.txt" and .status == "OK") and
+            (.copy_checks[2] | .instruction == "COPY" and .source == "second.txt" and .status == "OK") and
+            (.copy_checks[3] | .instruction == "COPY" and .source == "/out/stage.txt" and .status == "UNCHECKED") and
+            (.copy_checks[4] | .instruction == "COPY" and .source == "$COPY_SOURCE" and .status == "UNCHECKED") and
+            (.copy_checks[5] | .instruction == "ADD" and .source == "archive.tar" and .status == "OK")
+          ' "$report"
+
+          echo "Building the same Dockerfile with BuildKit..."
+          docker buildx build --load --tag buildveil-copy-add:ci "$context"
+
+          echo "Verifying files in the built image..."
+          container_id="$(docker create buildveil-copy-add:ci /bin/true)"
+          cleanup() {
+            docker rm -f "$container_id" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          output="$RUNNER_TEMP/buildveil-copy-add-output"
+          mkdir -p "$output"
+
+          docker cp "$container_id:/app/hello world.txt" "$output/hello world.txt"
+          docker cp "$container_id:/app/second.txt" "$output/second.txt"
+          docker cp "$container_id:/app/stage.txt" "$output/stage.txt"
+          docker cp "$container_id:/app/arg.txt" "$output/arg.txt"
+          docker cp "$container_id:/app/payload.txt" "$output/payload.txt"
+
+          printf 'space-bearing source\n' | diff -u - "$output/hello world.txt"
+          printf 'second source\n' | diff -u - "$output/second.txt"
+          printf 'stage payload\n' | diff -u - "$output/stage.txt"
+          printf 'argument-expanded source\n' | diff -u - "$output/arg.txt"
+          printf 'archive payload\n' | diff -u - "$output/payload.txt"
+
       - name: Exercise real Docker Compose resolution and build
         shell: bash
         run: |

@@ -194,3 +194,41 @@ func TestSelectedDockerfileInventoryEntryIsMarkedInspected(t *testing.T) {
 	}
 	t.Fatal("selected Dockerfile is missing from the inventory")
 }
+
+func TestRunReportsUncheckedCopyFromAsMediumFinding(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "Dockerfile", "FROM scratch AS build\nCOPY --from=build /out/app /app\n")
+
+	result, err := Run(Options{
+		Root:         root,
+		Dockerfile:   "Dockerfile",
+		MaxFileBytes: 4096,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(result.CopyChecks) != 1 {
+		t.Fatalf("expected one COPY source check, got %#v", result.CopyChecks)
+	}
+
+	check := result.CopyChecks[0]
+	if check.Status != "UNCHECKED" || check.Source != "/out/app" || check.Reason == "" {
+		t.Fatalf("expected an explained unresolved source, got %#v", check)
+	}
+
+	if countFindings(result, "dockerfile-source-unchecked", "Dockerfile") != 1 {
+		t.Fatalf("expected one unresolved-source finding, got %#v", result.Findings)
+	}
+
+	found := false
+	for _, finding := range result.Findings {
+		if finding.Rule == "dockerfile-source-unchecked" {
+			found = finding.Severity == "medium" && finding.Line == 2
+		}
+	}
+
+	if !found {
+		t.Fatalf("expected a medium-severity finding on Dockerfile line 2, got %#v", result.Findings)
+	}
+}

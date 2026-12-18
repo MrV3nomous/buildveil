@@ -438,8 +438,11 @@ func runWithScanLimits(options Options, inventoryEntryLimit, directoryDepthLimit
 		result.Findings = append(result.Findings, broadCopyFindings(dockerfilePath, instructions, result.Files)...)
 		for _, check := range copyChecks {
 			result.CopyChecks = append(result.CopyChecks, CopyCheck{Line: check.Line, Instruction: check.Instruction, Source: check.Source, Status: check.Status, Reason: check.Reason})
-			if check.Status == "EXCLUDED" || check.Status == "MISSING" || check.Status == "METADATA" {
+			switch check.Status {
+			case "EXCLUDED", "MISSING", "METADATA":
 				result.Findings = append(result.Findings, newFinding(dockerfilePath, check.Line, "dockerfile-source-"+strings.ToLower(check.Status), "high", check.Reason))
+			case "UNCHECKED":
+				result.Findings = append(result.Findings, newFinding(dockerfilePath, check.Line, "dockerfile-source-unchecked", "medium", check.Reason))
 			}
 		}
 		diagnostics := dockerfile.AnalyzeInstructions(instructions)
