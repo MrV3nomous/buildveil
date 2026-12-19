@@ -1,6 +1,7 @@
 name: Product integration
 
 on:
+  workflow_call:
   push:
     branches: [main]
   pull_request:
@@ -19,7 +20,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: '1.25.x'
+          go-version: '1.27.x'
           cache: false
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -235,7 +236,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: '1.25.x'
+          go-version: '1.27.x'
           cache: false
       - name: Build all release archives without publishing
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0

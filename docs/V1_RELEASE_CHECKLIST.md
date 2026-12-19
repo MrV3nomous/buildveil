@@ -37,6 +37,16 @@ These are already completed and must not be unnecessarily repeated.
 
 These checks establish a good release baseline. They do not close the independent-consumer, full compatibility or all-platform runtime gates below.
 
+## M1 - Go toolchain compatibility evidence
+
+Windows AMD64 validation completed on the hardening branch:
+
+- Go 1.26.12: `go test -count=1 ./...`, `go vet ./...`, `go build -trimpath -o <binary> ./cmd/buildveil`, and `go mod verify` passed.
+- Go 1.27.5: the same test, vet, build and module-verification commands passed.
+- The working tree remained clean after both toolchain runs.
+
+This establishes toolchain compatibility on Windows AMD64 only. Linux and macOS coverage remains the responsibility of the cross-platform CI matrix; it does not establish runtime validation of all six release archives.
+
 ---
 
 ## 1. P0 — Core scanner correctness and security
