@@ -2,7 +2,7 @@
   <img src="docs/assets/buildveil-overview.svg" alt="Buildveil — inspect your Docker build context before the image is built" width="100%" />
   <h1>Buildveil</h1>
   <p><strong>Know what enters your Docker build. Before it becomes an image.</strong></p>
-  <p>See the files Docker will receive. Understand your ignore rules. Catch risky inputs and broken local COPY/ADD sources before you build.</p>
+  <p>See which local files Buildveil classifies as included in your Docker build context. Understand your ignore rules. Spot credential-like content and broken supported local COPY/ADD sources before you build.</p>
   <p>
     <a href="https://github.com/MrV3nomous/buildveil/releases/latest">Downloads</a> ·
     <a href="#quick-start">Quick start</a> ·
@@ -63,10 +63,17 @@ $actual = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvar
 if ($actual -ne $expected) { throw "SHA-256 checksum mismatch." }
 
 Expand-Archive -LiteralPath $asset -DestinationPath .\buildveil -Force
-.\buildveil\buildveil.exe version
+$installDir = (Resolve-Path .\buildveil).Path
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+if (($userPath -split ";") -notcontains $installDir) {
+    $separator = if ([string]::IsNullOrWhiteSpace($userPath)) { "" } else { ";" }
+    [Environment]::SetEnvironmentVariable("Path", "$userPath$separator$installDir", "User")
+}
+$env:Path = "$installDir;$env:Path"
+buildveil version
 ```
 
-After extraction, add that `buildveil` folder to your user `PATH`. Open a new terminal for the PATH change to take effect.
+The installation commands add the extracted folder to your user PATH and make Buildveil available in the current PowerShell session.
 
 ### 2. Open a Docker project
 
@@ -91,7 +98,7 @@ buildveil scan ./services/api
 buildveil --explain .env
 ```
 
-**No daemon. No Buildveil account. No hosted dashboard.** The core context scan runs locally and does not upload your project to a Buildveil service. Docker Compose and Buildx checks use their installed Docker CLI components; optional integrations have their own requirements.
+**No Buildveil daemon, account or hosted dashboard is required for the core context scan.** Buildveil does not upload your project to a Buildveil service. Docker Compose and Buildx operations use your installed Docker components; optional integrations retain their own runtime, network, registry and authentication requirements.
 
 ---
 
