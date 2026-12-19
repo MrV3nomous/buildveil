@@ -1,0 +1,22 @@
+{
+  "name": "buildveil-vscode-vsix-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Buildveil VS Code installed-VSIX integration tests.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node run-vsix.cjs"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "yauzl": "3.4.0"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.19"
+    }
+  }
+}

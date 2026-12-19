@@ -1,43 +1,74 @@
 # Buildveil Context Explorer for VS Code
 
-This extension provides two commands:
-
-- **Buildveil: Scan Build Context** runs the configured Buildveil executable and reports the result.
-- **Buildveil: Open Context Explorer** opens an interactive webview with context metrics, security findings, Dockerfile source checks and searchable included/excluded paths.
+Buildveil Context Explorer brings the local Buildveil build-context workflow into Visual Studio Code. It invokes the Buildveil CLI installed on your machine; it does not bundle a second scanner.
 
 ## Requirements
 
-- Visual Studio Code 1.85 or newer.
-- Buildveil 0.2.3 or newer installed and available on `PATH`, or configured with `buildveil.executable`.
+- Visual Studio Code 1.85.0 or newer.
+- Buildveil CLI 0.2.3 or newer installed separately.
+- The `buildveil` executable available on `PATH`, or an absolute executable path configured with `buildveil.executable`.
 
-## Settings
+## Commands
+
+| Command | What it does |
+|---|---|
+| **Buildveil: Scan Build Context** | Runs the configured Buildveil executable for the selected context and reports the result. |
+| **Buildveil: Open Context Explorer** | Opens an interactive webview with context metrics, security findings, Dockerfile source checks and searchable included/excluded paths. |
+| **Buildveil: Preview .dockerignore Changes** | Compares unsaved ignore-file contents against the current context and displays newly included or excluded paths, findings and affected supported `COPY`/`ADD` sources. |
+
+The ignore preview supports the root `.dockerignore` and Dockerfile-specific ignore files. It writes a short-lived private temporary file outside the project, runs the comparison and removes the temporary file. It does not save the open editor document or modify the project ignore file. When either underlying scan is incomplete, the preview displays a warning that the comparison may be partial.
+
+## Configure the CLI
+
+The extension uses these settings:
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `buildveil.executable` | `buildveil` | Executable name or absolute path |
-| `buildveil.context` | `${workspaceFolder}` | Build context directory |
-| `buildveil.dockerfile` | `Dockerfile` | Dockerfile relative to the context |
-| `buildveil.maxFileSize` | `4194304` | Maximum content-inspection size per file |
+| `buildveil.executable` | `buildveil` | Executable name or absolute path. |
+| `buildveil.context` | `${workspaceFolder}` | Build context directory. |
+| `buildveil.dockerfile` | `Dockerfile` | Dockerfile path relative to the selected context. |
+| `buildveil.maxFileSize` | `4194304` | Maximum number of bytes inspected in an individual file. |
+
+For example, to use an explicit Windows executable path, add this to workspace or user settings:
+
+```json
+{
+  "buildveil.executable": "C:\\tools\\buildveil.exe"
+}
+```
 
 ## Package and install
 
-The source archive does not include a prebuilt VSIX. Install the standard packaging tool and package the extension from this directory:
+The source archive does not include a prebuilt VSIX. Install the packaging tool and create the VSIX from this directory:
 
 ```sh
 npm install --global @vscode/vsce
 vsce package
 ```
 
-Then install the generated VSIX (the filename includes the package version):
+The generated filename includes the version in `package.json`. For the current package version:
 
 ```sh
 code --install-extension ./buildveil-context-explorer-0.2.3.vsix
 ```
 
+You can also install the generated file from VS Code using the **Install from VSIX...** command. Marketplace publication is a separate release step.
+
+## Develop and test
+
 To develop the extension, open this directory as a VS Code extension development host using **Run Extension** from the VS Code debugger.
 
-The extension invokes the local Buildveil executable with JSON output. It does not upload source files or matched secret values.
+The repository includes an installed-VSIX integration suite. From the repository root:
 
-## Preview unsaved ignore-file edits
+```sh
+npm ci --prefix vscode-extension/test
+npm test --prefix vscode-extension/test
+```
 
-Open a `.dockerignore` or Dockerfile-specific ignore file in the editor and run **Buildveil: Preview .dockerignore Changes** from the Command Palette. Buildveil compares the unsaved contents with the current context, showing newly included/excluded paths, new findings and newly broken `COPY`/`ADD` sources. The extension writes only a short-lived private temporary file outside the project and removes it after the comparison; the open editor and project file are not modified.
+The suite packages the extension, installs it in an isolated profile and runs it in a real extension host. It checks installation and activation, command registration, a configured local CLI scan, Context Explorer opening and unsaved ignore-file preview. The preview test checks that the original project file is unchanged and its temporary directory is removed.
+
+The suite can be pinned to a particular VS Code release by setting `VSCODE_TEST_VERSION`; the repository CI matrix uses 1.85.0 and 1.151.1. Separate renderer tests (`npm test --prefix vscode-extension`) verify summary metrics, findings, inventory decisions, COPY/ADD rows, path search, inclusion-state filters and incomplete-result warnings using fixture JSON. They do not yet verify every state against real scan output inside the installed Extension Host. Missing-executable and scanner-error paths also remain open. The Ubuntu matrix remains pending until GitHub Actions reports a successful run.
+
+## Data handling
+
+The extension invokes the local Buildveil executable with JSON output. It does not upload source files or matched secret values. The ignore preview uses a short-lived temporary file outside the project and does not overwrite the editor buffer or project ignore file.

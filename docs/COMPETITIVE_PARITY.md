@@ -45,8 +45,8 @@ Status meanings:
 | TypeScript/JavaScript public API | Implemented | SDK methods and declarations are tested; compatibility contract is not semver-guaranteed |
 | Public Go scan API | Implemented | Semver compatibility contract is not yet established |
 | Interactive HTML context report | Implemented | Generated report, not a live project workspace |
-| VS Code context explorer | Partial | VSIX packaged; extension-host runtime and Marketplace publication not validated |
-| Unsaved `.dockerignore` impact preview | Partial | VS Code source and VSIX include preview; extension-host test remains |
+| VS Code context explorer | Partial | Installed-VSIX smoke tests pass locally on Windows with VS Code 1.85.0 and 1.151.1; renderer unit tests cover summary, findings, inventory decisions, COPY rows and filtering; full installed-host UI assertions and Ubuntu CI execution remain |
+| Unsaved `.dockerignore` impact preview | Partial | Installed extension-host test verifies unsaved preview, unchanged editor/project file and temporary-directory cleanup on Windows; renderer tests cover comparison rows and incomplete warnings; full installed-host result assertions and Ubuntu CI remain |
 
 ## Adjacent Docker and container-security tools
 
@@ -85,7 +85,7 @@ Status meanings:
 4. Run pinned versions of Trivy, Dockle, Docker Scout, dive, Hadolint, Buildx and SBOM generators against real fixtures in CI.
 5. Validate SARIF against the official schema and upload a real report to GitHub code scanning.
 6. Validate CycloneDX and SPDX output against official schemas and representative package inventories.
-7. Run the VS Code extension in the extension host and test the unsaved ignore preview end to end.
+7. Expand installed-VSIX extension-host tests across Windows and Linux; assert webview inventory/search data and missing-executable, invalid-context and scanner-error behavior.
 8. Complete cross-platform runtime testing; cross-compilation alone is not runtime validation.
 9. Close remaining capability gaps in the tables above before marking all competitor features complete.
 10. Test the TypeScript SDK, VS Code extension and external CLI gateway against published upstream versions and supported operating systems.

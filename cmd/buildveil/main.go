@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"unicode"
@@ -29,7 +30,29 @@ import (
 	"github.com/MrV3nomous/buildveil/internal/scan"
 )
 
-var version = "0.2.3"
+var version = "dev"
+
+func resolveBuildVersion(linkerVersion, moduleVersion string) string {
+	if linkerVersion != "" && linkerVersion != "dev" && linkerVersion != "(devel)" {
+		return strings.TrimPrefix(linkerVersion, "v")
+	}
+
+	if moduleVersion != "" && moduleVersion != "(devel)" {
+		return strings.TrimPrefix(moduleVersion, "v")
+	}
+
+	return "dev"
+}
+
+func currentVersion() string {
+	moduleVersion := ""
+
+	if info, ok := debug.ReadBuildInfo(); ok && info != nil {
+		moduleVersion = info.Main.Version
+	}
+
+	return resolveBuildVersion(version, moduleVersion)
+}
 
 type stringList []string
 
@@ -98,7 +121,7 @@ func main() {
 		return
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "version" {
-		fmt.Println("Buildveil", version)
+		fmt.Println("Buildveil", currentVersion())
 		return
 	}
 	if len(os.Args) < 2 || os.Args[1] != "scan" {

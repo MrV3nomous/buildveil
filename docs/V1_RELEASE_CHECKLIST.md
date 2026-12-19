@@ -282,16 +282,31 @@ For each supported integration:
 
 ### 3.4 VS Code extension
 
-- [ ] Launch the extension in a real VS Code extension host.
-- [ ] Test executable discovery and custom executable configuration.
-- [ ] Test the context explorer and searchable inventory.
+- [x] Launch the packaged VSIX in a real VS Code extension host on Windows with VS Code 1.85.0 and 1.151.1.
+- [x] Configure an explicit custom Buildveil executable path and invoke the real CLI from the installed extension.
+- [x] Verify the multiline Dockerfile fixture, `.dockerignore` exclusion and resolved local `COPY` source through the CLI before the extension-host run.
+- [ ] Verify PATH-based executable discovery.
+- [x] Verify missing-executable behavior.
+- [x] Open Context Explorer after a real CLI scan from the installed extension host.
+- [x] Add renderer-level tests for summary metrics, findings, inventory decisions, COPY/ADD rows, path search, included/excluded filtering and incomplete-scan warnings.
+- [ ] Assert those rendered states against real scan output inside the installed Extension Host.
 - [ ] Test security findings and Dockerfile source checks.
-- [ ] Test unsaved `.dockerignore` preview without modifying the project.
-- [ ] Test missing executables, invalid contexts and scanner failures.
-- [ ] Package and install the generated VSIX.
+- [x] Execute unsaved ignore-file preview; verify the editor buffer remains unsaved, the original project file is unchanged and the temporary preview directory is removed.
+- [x] Add renderer-level tests for preview included/excluded rows, findings, newly broken `COPY`/`ADD` sources and incomplete-comparison warnings.
+- [ ] Assert those preview results against a real comparison inside the installed Extension Host.
+- [x] Test missing executables, invalid contexts and scanner failures.
+- [x] Package the extension and install the generated VSIX into an isolated VS Code profile; verify activation from the installed extension directory.
 - [ ] Decide whether to publish to the VS Code Marketplace.
-- [ ] Document installation and supported VS Code versions.
+- [x] Document local VSIX packaging, installation, CLI prerequisite and VS Code 1.85.0+ requirement.
 
+**Recorded local evidence — Windows, 2026-12-20:**
+
+- The test runner packages the actual VSIX, installs it into an isolated profile and starts a real VS Code extension host.
+- The test verifies the installed extension path, activation, all three command registrations, explicit CLI configuration, an actual Buildveil scan and Context Explorer opening.
+- The ignore-preview test leaves the editor document unsaved, verifies its in-memory contents remain intact, verifies the original project file is unchanged and verifies temporary preview-directory cleanup.
+- The complete installed-VSIX smoke suite passed locally on VS Code 1.85.0 and 1.151.1.
+- Renderer-level tests cover summary metrics, findings, inventory decisions, COPY/ADD rows, path search, inclusion-state filters and incomplete-result warnings. Installed-host tests verify missing-executable, invalid-context and scanner-failure presentation, but do not yet assert those rendered data states against real scan output.
+- An Ubuntu CI matrix is configured for VS Code 1.85.0 and 1.151.1. It is not marked passed until the GitHub Actions workflow has actually run.
 ### 3.5 User-facing errors and first-run experience
 
 - [ ] Replace misleading low-level errors with actionable user-facing messages.
@@ -365,7 +380,10 @@ Buildveil 1.0 may be declared ready only when:
 - [ ] SBOM formats meet their declared validation scope.
 - [ ] Go and JavaScript public APIs have independent consumer tests.
 - [ ] GitHub Action has passed an independent consumer test.
-- [ ] VS Code extension has passed extension-host runtime tests.
+- [x] Installed-VSIX extension-host smoke tests pass locally on Windows with VS Code 1.85.0 and 1.151.1.
+- [ ] Assert rendered data against real scans inside the installed Extension Host.
+- [x] Cover missing-executable, invalid-context and scanner-error paths locally on Windows.
+- [ ] Pass the Ubuntu VSIX CI matrix.
 - [ ] All six published platform/architecture targets have runtime evidence.
 - [ ] README and security documentation accurately reflect delivered behaviour.
 - [ ] Competitive parity register has been updated.

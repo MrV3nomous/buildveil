@@ -15,7 +15,8 @@
   "main": "./extension.js",
   "activationEvents": [
     "onCommand:buildveil.scanContext",
-    "onCommand:buildveil.openContextExplorer"
+    "onCommand:buildveil.openContextExplorer",
+    "onCommand:buildveil.previewIgnoreChanges"
   ],
   "contributes": {
     "commands": [
@@ -62,5 +63,9 @@
   "scripts": {
     "check": "node --check extension.js && node --check test/webview.test.cjs",
     "test": "node --test test/*.test.cjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MrV3nomous/buildveil.git"
   }
 }

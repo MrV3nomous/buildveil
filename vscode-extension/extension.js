@@ -147,11 +147,12 @@ function renderIgnorePreview(data) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <title>Buildveil Ignore Preview</title>
 <style>
-:root{color-scheme:light dark;font:13px/1.5 var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background)}body{padding:24px;max-width:1100px;margin:auto}h1{font-size:21px}section{border:1px solid var(--vscode-panel-border);border-radius:8px;padding:14px;margin:14px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.card{border:1px solid var(--vscode-panel-border);border-radius:8px;padding:12px}.number{font-size:22px;font-weight:650}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--vscode-panel-border)}th{color:var(--vscode-descriptionForeground)}code{overflow-wrap:anywhere}.muted{color:var(--vscode-descriptionForeground)}
+:root{color-scheme:light dark;font:13px/1.5 var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background)}body{padding:24px;max-width:1100px;margin:auto}h1{font-size:21px}section{border:1px solid var(--vscode-panel-border);border-radius:8px;padding:14px;margin:14px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.card{border:1px solid var(--vscode-panel-border);border-radius:8px;padding:12px}.number{font-size:22px;font-weight:650}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--vscode-panel-border)}th{color:var(--vscode-descriptionForeground)}code{overflow-wrap:anywhere}.warn{padding:10px 12px;border-left:3px solid var(--vscode-editorWarning-foreground);background:var(--vscode-textBlockQuote-background)}.muted{color:var(--vscode-descriptionForeground)}
 </style>
 </head>
 <body>
 <h1>Ignore-file impact preview</h1>
+${data.incomplete === true ? '<p class="warn">One or both context scans were incomplete. This comparison may be partial; review skipped entries before relying on these results.</p>' : ''}
 <p class="muted">This report uses the unsaved editor contents. No project file was modified.</p>
 <div class="cards" id="cards"></div>
 <section><h2>Newly included paths</h2><table><thead><tr><th>Path</th><th>Bytes</th></tr></thead><tbody id="included"></tbody></table></section>
@@ -257,4 +258,4 @@ function activate(context) {
 
 function deactivate() {}
 
-module.exports = { activate, deactivate, renderIgnorePreview };
+module.exports = { activate, deactivate, renderExplorer, renderIgnorePreview };
