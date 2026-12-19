@@ -4,7 +4,7 @@ inputs:
   version:
     description: Buildveil release tag or full commit SHA to install
     required: false
-    default: v1.0.0
+    default: v0.2.4
   context:
     description: Docker build context directory
     required: false
