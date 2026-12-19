@@ -2,3 +2,8 @@
 **/*.map
 **/*.tsbuildinfo
 node_modules/**
+test/**
+**/*.test.*
+**/*.spec.*
+.vscode-test/**
+coverage/**

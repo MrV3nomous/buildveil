@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Added installed-VSIX integration tests that package and install the actual VS Code extension, verify installed-path activation and all three commands, invoke the local CLI, open Context Explorer and exercise unsaved ignore-file preview.
+- Verified the installed-VSIX smoke suite locally on Windows with VS Code 1.85.0 and 1.151.1; configured an Ubuntu CI matrix for both versions.
+- Added a persistent VS Code runtime download cache and retryable temporary-directory cleanup for reliable repeated integration runs on Windows.
+- Added explicit activation for the unsaved ignore-preview command and excluded extension test sources from VSIX packaging.
+- Restricted the JavaScript SDK package contents to its runtime, declarations, README and MIT licence.
+- Added the ESM-specific `index.d.mts` declaration entry and package exports for TypeScript NodeNext consumers.
+- Resolved CLI version output from Go build metadata when no linker version is supplied, avoiding a stale hard-coded development version.
+- Expanded extension installation, command, compatibility and testing documentation.
+- Corrected the installed-VSIX fixture to use real multiline Dockerfile and ignore inputs; the integration test now asserts the excluded path, valid COPY source and complete fixture scan. Added Context Explorer rendering/filter tests and an incomplete-comparison warning.
 - Bare `buildveil` now scans the current directory; scan flags can be passed without the explicit `scan` subcommand.
 
 ## 0.2.4 - 2026-12-18

@@ -57,7 +57,19 @@ describe('Buildveil JavaScript SDK', () => {
   it('builds compare, Compose and image commands with JSON output', async () => {
     const source = `process.stdout.write(JSON.stringify({args:process.argv.slice(1)}))`;
     const options = fakeOptions(source);
-    const comparison = await compareIgnoreFile('.', '../proposed.dockerignore', options);
+    const comparison = await compareIgnoreFile('.', '../proposed.dockerignore', {
+      ...options,
+      dockerfile: 'Dockerfile.ci',
+      maxFileSize: 2048,
+      failOn: 'high'
+    });
+    assert.ok(comparison.args.includes('ignore'));
+    assert.ok(comparison.args.includes('--file'));
+    assert.ok(comparison.args.includes('Dockerfile.ci'));
+    assert.ok(comparison.args.includes('--max-file-size'));
+    assert.ok(comparison.args.includes('2048'));
+    assert.ok(comparison.args.includes('--fail-on'));
+    assert.ok(comparison.args.includes('high'));
     assert.ok(comparison.args.includes('ignore'));
     const compose = await scanCompose('.', { ...options, files: ['compose.yaml', 'compose.prod.yaml'] });
     assert.ok(compose.args.includes('compose'));

@@ -1,0 +1,14 @@
+{
+    "name":  "buildveil-vsix-test-harness",
+    "displayName":  "Buildveil VSIX Test Harness",
+    "publisher":  "buildveil-tests",
+    "version":  "1.0.0",
+    "private":  true,
+    "engines":  {
+                    "vscode":  "^1.85.0"
+                },
+    "main":  "./extension.js",
+    "activationEvents":  [
+                             "onStartupFinished"
+                         ]
+}

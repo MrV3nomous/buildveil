@@ -15,4 +15,4 @@ Describe the problem this solves and any relevant trade-offs.
 
 ## Limitations and compatibility
 
-Call out platform differences, incomplete cases, migration concerns or known limitations.
+Describe platform differences, edge cases, migration concerns and relevant technical constraints.

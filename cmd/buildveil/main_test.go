@@ -283,3 +283,52 @@ func TestNormalizeCommandArgs(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveBuildVersion(t *testing.T) {
+	tests := []struct {
+		name          string
+		linkerVersion string
+		moduleVersion string
+		want          string
+	}{
+		{
+			name:          "linker version takes precedence",
+			linkerVersion: "0.2.4",
+			moduleVersion: "v0.2.5",
+			want:          "0.2.4",
+		},
+		{
+			name:          "linker version strips leading v",
+			linkerVersion: "v0.2.4",
+			moduleVersion: "v0.2.5",
+			want:          "0.2.4",
+		},
+		{
+			name:          "module version is used when linker version is dev",
+			linkerVersion: "dev",
+			moduleVersion: "v0.2.4",
+			want:          "0.2.4",
+		},
+		{
+			name:          "local development build reports dev",
+			linkerVersion: "dev",
+			moduleVersion: "(devel)",
+			want:          "dev",
+		},
+		{
+			name:          "missing build information reports dev",
+			linkerVersion: "dev",
+			moduleVersion: "",
+			want:          "dev",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := resolveBuildVersion(test.linkerVersion, test.moduleVersion)
+			if got != test.want {
+				t.Fatalf("resolveBuildVersion() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}

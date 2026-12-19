@@ -15,7 +15,7 @@ This page compares **inspection targets and product roles**, not overall quality
 
 | Product | Primary target | Strong at | Buildveil's relationship to it |
 |---|---|---|---|
-| **Buildveil** | Local Docker build context and related build inputs | Included/excluded inventory; per-path ignore explanations; selected path/content secret heuristics; supported local `COPY`/`ADD` source checks; ignore-file impact comparison; Compose context discovery; Git/npm packaging drift; local policies, baselines and CI reports | These are the capabilities Buildveil implements directly, subject to the documented limits below. |
+| **Buildveil** | Local Docker build context and related build inputs | Included/excluded inventory; per-path ignore explanations; selected path/content secret heuristics; supported local `COPY`/`ADD` source checks; ignore-file impact comparison; Compose context discovery; Git/npm packaging drift; local policies, baselines and CI reports; a VS Code companion with scan, explorer and unsaved ignore-preview commands | These are the capabilities Buildveil implements directly, subject to the documented limits below. |
 | [Trivy](https://trivy.dev/) | Container images, filesystems, repositories, configuration and other targets | Vulnerability scanning, secret scanning, misconfiguration checks, licence and package analysis | Complementary. Buildveil adds a Docker-context-aware view and can invoke Trivy on staged included regular files or on an image. Trivy remains the specialist scanner and owns its rules, database and coverage. |
 | [Docker Scout](https://docs.docker.com/scout/) | Images and their software-component metadata | SBOM-backed vulnerability analysis, policy evaluation, image comparison and base-image remediation recommendations | Complementary. Buildveil audits source inputs before build; Scout analyses image composition and vulnerability posture after the artifact exists. |
 | [Hadolint](https://github.com/hadolint/hadolint) | Dockerfiles and shell snippets in `RUN` | Dockerfile AST-based best-practice rules and ShellCheck-backed shell linting | Complementary. Buildveil checks context files and supported local source references. Its optional Hadolint adapter delegates deeper linting to Hadolint. |
@@ -57,7 +57,8 @@ Local scans and the composite GitHub Action can enforce severity thresholds and 
 | Trivy, Dockle, Docker Scout, dive, Hadolint, Syft | External adapters | Each executable, its database, registry access, authentication and licence remain external. |
 | DockSec, DockerDNA, Docker Doctor | Controlled CLI pass-through | Arguments and exit status are forwarded to separately installed upstream tools; this is not native implementation or normalized reporting. |
 | AI explanations | Built-in orchestration; provider is external | Sends aggregate counts and finding rule/severity/line metadata. Cloud providers receive that redacted metadata; local Ollama avoids sending the request to a cloud provider. |
-| VS Code extension | Experimental companion | Static checks and source tests exist; extension-host runtime is not yet release-certified. |
+| VS Code extension | Built-in companion interface | Packages as a VSIX and invokes the separately installed local CLI; it does not bundle a separate scanner. |
+
 
 ## Why use Buildveil alongside the specialists?
 
@@ -77,4 +78,4 @@ Local scans and the composite GitHub Action can enforce severity thresholds and 
 - [dive repository](https://github.com/wagoodman/dive)
 - [Syft repository and SBOM documentation](https://github.com/anchore/syft)
 
-*Comparison reflects the capabilities and documented integrations in Buildveil's current public testing release. Upstream tools evolve independently; revisit their official documentation before making procurement or security decisions.*
+*Comparison reflects the capabilities and integrations available in Buildveil v0.2.4. Refer to the linked official documentation for the latest details about upstream tools.*
