@@ -16,7 +16,7 @@
   <a href="https://github.com/MrV3nomous/buildveil/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MrV3nomous/buildveil/ci.yml?branch=main&label=CI" alt="CI status" /></a>
   <a href="https://github.com/MrV3nomous/buildveil/actions/workflows/integration.yml"><img src="https://img.shields.io/github/actions/workflow/status/MrV3nomous/buildveil/integration.yml?branch=main&label=Integration" alt="Integration status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a.svg" alt="MIT license" /></a>
-  <img src="https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.25 or newer" />
+  <img src="https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.26 or newer" />
 </p>
 
 > **Current release: v0.2.4 — public testing.** Buildveil is ready for hands-on evaluation, not a claim of complete Docker or container security. Try it on a non-sensitive project and report reproducible issues. Do not upload credentials, private source, or sensitive scan output to public issues.
