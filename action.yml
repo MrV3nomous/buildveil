@@ -4,7 +4,7 @@ inputs:
   version:
     description: Buildveil release tag or full commit SHA to install
     required: false
-    default: v0.2.4
+    default: v1.0.0
   context:
     description: Docker build context directory
     required: false
@@ -28,7 +28,7 @@ inputs:
   go-version:
     description: Go version used to install Buildveil
     required: false
-    default: '1.25.x'
+    default: '1.27.x'
 outputs:
   report-path:
     description: Path to the generated report, empty when format is github
