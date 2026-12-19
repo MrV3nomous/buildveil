@@ -28,7 +28,7 @@ inputs:
   go-version:
     description: Go version used to install Buildveil
     required: false
-    default: '1.25.x'
+    default: '1.27.x'
 outputs:
   report-path:
     description: Path to the generated report, empty when format is github

@@ -120,7 +120,7 @@ For other platforms, select the matching archive in the table and verify it agai
 
 ### Build from source
 
-Requires Go 1.25 or newer. Filesystem access is anchored with Go’s `os.Root`; this prevents symlink escapes but does not make a concurrently modified build context an immutable snapshot.
+Requires Go 1.26 or newer. CI currently validates Go 1.26.x and 1.27.x. Filesystem access is anchored with Go’s `os.Root`; this prevents symlink escapes but does not make a concurrently modified build context an immutable snapshot.
 
 ```sh
 git clone https://github.com/MrV3nomous/buildveil.git
