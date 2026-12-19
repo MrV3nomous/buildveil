@@ -42,7 +42,25 @@ func (s *stringList) Set(value string) error {
 	return nil
 }
 
+func normalizeCommandArgs(args []string) []string {
+	if len(args) == 0 {
+		return []string{"scan", "."}
+	}
+	if strings.HasPrefix(args[0], "-") {
+		return append([]string{"scan"}, args...)
+	}
+	return args
+}
+
 func main() {
+	normalizedArgs := normalizeCommandArgs(os.Args[1:])
+
+	if len(normalizedArgs) > 0 && normalizedArgs[0] == "help" {
+		usage()
+		return
+	}
+
+	os.Args = append([]string{os.Args[0]}, normalizedArgs...)
 	if len(os.Args) >= 3 && os.Args[1] == "ai" && os.Args[2] == "explain" {
 		runAIExplain(os.Args[3:])
 		return
@@ -120,6 +138,9 @@ func main() {
 		args = args[1:]
 	}
 	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
 		os.Exit(2)
 	}
 	if flags.NArg() > 0 {
@@ -343,7 +364,7 @@ func runIgnoreCompare(args []string) {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, "Buildveil scans Docker build inputs for accidental secret exposure.")
-	fmt.Fprintln(os.Stderr, "\nUsage:\n  buildveil scan [context] [flags]\n  buildveil ignore compare [context] --ignore-file proposed.dockerignore [flags]\n  buildveil drift [context] [flags]\n  buildveil compose [project] --file compose.yaml [flags]\n  buildveil dockerfile lint [context] [flags]\n  buildveil image scan IMAGE [flags]\n  buildveil sbom IMAGE [flags]\n  buildveil ai explain --report buildveil.json --provider ollama --model MODEL [flags]\n  buildveil tool NAME [upstream arguments]\n  buildveil tools\n  buildveil version")
+	fmt.Fprintln(os.Stderr, "\nUsage:\n  buildveil [scan flags] (current directory)\n  buildveil scan [context] [flags]\n  buildveil ignore compare [context] --ignore-file proposed.dockerignore [flags]\n  buildveil drift [context] [flags]\n  buildveil compose [project] --file compose.yaml [flags]\n  buildveil dockerfile lint [context] [flags]\n  buildveil image scan IMAGE [flags]\n  buildveil sbom IMAGE [flags]\n  buildveil ai explain --report buildveil.json --provider ollama --model MODEL [flags]\n  buildveil tool NAME [upstream arguments]\n  buildveil tools\n  buildveil version")
 }
 
 func applyPolicy(result *scan.Result, config policy.Config) {
