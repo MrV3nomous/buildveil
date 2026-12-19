@@ -145,3 +145,6 @@ runs:
           fi
           exit "$scan_status"
         fi
+branding:
+  icon: shield
+  color: blue

@@ -1,77 +1,43 @@
-# Buildveil
+<div align="center">
+  <img src="docs/assets/buildveil-overview.svg" alt="Buildveil — inspect your Docker build context before the image is built" width="100%" />
+  <h1>Buildveil</h1>
+  <p><strong>Know what enters your Docker build. Before it becomes an image.</strong></p>
+  <p>See which local files Buildveil classifies as included in your Docker build context. Understand your ignore rules. Spot credential-like content and broken supported local COPY/ADD sources before you build.</p>
+  <p>
+    <a href="https://github.com/MrV3nomous/buildveil/releases/latest">Downloads</a> ·
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#github-actions">GitHub Actions</a> ·
+    <a href="docs/PRODUCT_COMPARISON.md">Product comparison</a>
+  </p>
+</div>
 
-**Know what enters your Docker build. Stop what shouldn't.**
+<p align="center">
+  <a href="https://github.com/MrV3nomous/buildveil/releases"><img src="https://img.shields.io/github/v/release/MrV3nomous/buildveil?display_name=tag&color=2563eb" alt="Latest release" /></a>
+  <a href="https://github.com/MrV3nomous/buildveil/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MrV3nomous/buildveil/ci.yml?branch=main&label=CI" alt="CI status" /></a>
+  <a href="https://github.com/MrV3nomous/buildveil/actions/workflows/integration.yml"><img src="https://img.shields.io/github/actions/workflow/status/MrV3nomous/buildveil/integration.yml?branch=main&label=Integration" alt="Integration status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a.svg" alt="MIT license" /></a>
+  <img src="https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.26 or newer" />
+</p>
 
-Buildveil is a local-first Docker build-input and container-security workbench. It inventories local build contexts, explains Docker ignore decisions, scans included files for credential exposure, validates Dockerfile sources, audits Compose builds, compares packaging boundaries, and can orchestrate installed image-security tools.
+> **Current release: v0.2.4 — public testing.** Buildveil is ready for hands-on evaluation, not a claim of complete Docker or container security. Try it on a non-sensitive project and report reproducible issues. Do not upload credentials, private source, or sensitive scan output to public issues.
 
-> **Public testing release — v0.2.4.** Buildveil is open for hands-on evaluation. Start with the [prebuilt downloads](https://github.com/MrV3nomous/buildveil/releases/tag/v0.2.4), try it against a non-sensitive Docker project, and share reproducible feedback through [bug reports](https://github.com/MrV3nomous/buildveil/issues/new?template=bug_report.yml) or [feature requests](https://github.com/MrV3nomous/buildveil/issues/new?template=feature_request.yml). Do not submit real credentials, private source code, or sensitive scan output.
+---
 
-The current feature-by-feature implementation status and parity gates are tracked in [docs/COMPETITIVE_PARITY.md](docs/COMPETITIVE_PARITY.md). Buildveil is a security aid, not a proof that a build or image is safe. Its Docker ignore matcher is differentially tested against a pinned Moby `patternmatcher` v0.6.1 corpus, effective included-path-set fixtures and directory-pruning cases on Linux, macOS and Windows. This is bounded evidence, not certification against the complete Moby, Docker or BuildKit conformance suites. Several broad security capabilities are adapters around separately installed tools rather than scanners implemented inside Buildveil.
+## The build context is part of your attack surface.
 
-## What is in this release
+A Dockerfile tells the builder what to do. The **build context** tells it what files are available to do it with.
 
-### Build-context auditing
+That context can quietly contain `.env` files, private keys, local databases, development dependencies, old build output, or files that were never meant to ship. A `.dockerignore` file helps—but a rule that looks right is not the same as a rule that does what you intended.
 
-- Local context inventory with included/excluded state, paths, file types, logical byte counts and ignore-rule decisions.
-- Ordered ignore rules, negation, common glob forms, BOM handling, Dockerfile-specific ignore-file selection and per-path explanations.
-- Included/excluded size totals, largest files and directories, file-count and context-size budgets.
-- Informational diagnostics for unused ignore rules and warning diagnostics for rules that matched paths but never determined the final decision.
-- Sensitive-path checks and content inspection for selected credential patterns, private-key headers, generic credential assignments, bearer tokens, JWT-like values and high-entropy candidates.
-- Redacted results: matched secret values and file contents are not included in Buildveil findings.
-- Explicit incomplete-scan reporting for oversized files, symlinks and unsupported filesystem entries.
-- Dockerfile `COPY`/`ADD` source analysis against the local build context, including multiple sources, wildcards, directory paths and recognized option boundaries. Results distinguish validated local sources, excluded sources, missing sources, Docker build metadata and unresolved sources. Credential-bearing source URLs and recognized token-like values are sanitized before report output.
-- Dry-run and approved `.dockerignore` suggestions. Fixes are re-scanned and results reported after writing.
-- Ignore-file impact comparison: see newly included/excluded files, newly exposed findings and newly broken `COPY`/`ADD` sources before adopting a proposed file.
+**Buildveil makes that boundary visible before the image is built.**
 
-### Dockerfile and Compose analysis
+## Quick start
 
-- Built-in Dockerfile checks for selected security and best-practice issues.
-- Optional Hadolint execution and Docker Buildx `--check` integration.
-- Compose service build-context discovery using `docker compose config --format json`.
-- Compose overlays, service contexts, local additional contexts, inline Dockerfiles and secret-like build arguments.
-- Remote or service-based contexts are identified but are not downloaded or fully reconstructed.
+### 1. Install Buildveil
 
-### Cross-ecosystem drift
+Download the archive for your operating system and CPU from the [latest release](https://github.com/MrV3nomous/buildveil/releases/latest). Verify it with the accompanying `checksums.txt`, extract it, and put the `buildveil` executable somewhere on your `PATH`.
 
-- Git ignored-but-Docker-included paths.
-- Sensitive-looking files already tracked by Git despite ignore rules.
-- npm package files included despite Git ignore rules, using `npm pack --dry-run --json --ignore-scripts`.
-- Uses local Git and npm executables when available; unavailable boundary checks are reported as warnings.
-
-### Image security and SBOM integrations
-
-Buildveil can invoke installed external tools and normalize supported findings into Buildveil reports:
-
-| Tool | Integration |
-|---|---|
-| Trivy | Image vulnerability, secret, misconfiguration and licence scanning |
-| Dockle | Image hygiene and CIS Docker benchmark checks |
-| Docker Scout | Image CVE findings through SARIF output |
-| dive | Image layer efficiency gate |
-| Hadolint | Dockerfile and `RUN` shell linting |
-| Docker Buildx | Native Docker build checks without executing the build |
-| Syft | CycloneDX and SPDX SBOM generation |
-| DockSec | Full upstream DockSec workflows through controlled CLI pass-through |
-| DockerDNA | Full upstream DockerDNA workflows through controlled CLI pass-through |
-| Docker Doctor | Full upstream Docker Doctor workflows through controlled CLI pass-through |
-| Trivy / Docker Scout | SBOM generation where supported by the installed CLI |
-
-These tools must be installed separately. Buildveil does not bundle them, and their own licensing, registry access, network use, authentication and database update requirements still apply. `buildveil tools` lists locally detected integrations.
-
-### Reports and automation
-
-- Text, JSON, SARIF 2.1.0, Markdown, HTML and GitHub Actions workflow-command output where supported by the command.
-- Self-contained HTML report with inventory search and included/excluded filtering.
-- CI severity thresholds, rule suppressions, JSON policy configuration, stable finding fingerprints and baselines.
-- Go library entry point under `pkg/buildveil` for local context scans.
-- VS Code extension with interactive context inventory and unsaved `.dockerignore` change preview.
-- Linux, macOS and Windows build configuration; amd64 and arm64 release configuration.
-
-## Install
-
-Download the archive for your operating system and CPU architecture from the [v0.2.4 release](https://github.com/MrV3nomous/buildveil/releases/tag/v0.2.4). Each release includes a SHA-256 checksum file.
-
-| Platform | Archive |
+| Platform | Release archive |
 |---|---|
 | Windows x64 | `buildveil_0.2.4_windows_amd64.zip` |
 | Windows ARM64 | `buildveil_0.2.4_windows_arm64.zip` |
@@ -80,15 +46,15 @@ Download the archive for your operating system and CPU architecture from the [v0
 | Linux x64 | `buildveil_0.2.4_linux_amd64.tar.gz` |
 | Linux ARM64 | `buildveil_0.2.4_linux_arm64.tar.gz` |
 
-### Windows (PowerShell, x64 example)
+**Windows PowerShell — download and verify the x64 release:**
 
 ```powershell
 $version = "0.2.4"
 $asset = "buildveil_${version}_windows_amd64.zip"
 $base = "https://github.com/MrV3nomous/buildveil/releases/download/v$version"
 
-Invoke-WebRequest -Uri "$base/$asset" -OutFile $asset
-Invoke-WebRequest -Uri "$base/checksums.txt" -OutFile "checksums.txt"
+Invoke-WebRequest "$base/$asset" -OutFile $asset
+Invoke-WebRequest "$base/checksums.txt" -OutFile "checksums.txt"
 
 $line = Get-Content .\checksums.txt | Where-Object { $_ -match ([regex]::Escape($asset) + '$') } | Select-Object -First 1
 if (-not $line) { throw "Archive checksum not found." }
@@ -97,194 +63,100 @@ $actual = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvar
 if ($actual -ne $expected) { throw "SHA-256 checksum mismatch." }
 
 Expand-Archive -LiteralPath $asset -DestinationPath .\buildveil -Force
-.\buildveil\buildveil.exe version
-.\buildveil\buildveil.exe scan .
+$installDir = (Resolve-Path .\buildveil).Path
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+if (($userPath -split ";") -notcontains $installDir) {
+    $separator = if ([string]::IsNullOrWhiteSpace($userPath)) { "" } else { ";" }
+    [Environment]::SetEnvironmentVariable("Path", "$userPath$separator$installDir", "User")
+}
+$env:Path = "$installDir;$env:Path"
+buildveil version
 ```
 
-### Linux (x64 example)
+The installation commands add the extracted folder to your user PATH and make Buildveil available in the current PowerShell session.
 
-```sh
-version=0.2.4
-asset="buildveil_${version}_linux_amd64.tar.gz"
-base="https://github.com/MrV3nomous/buildveil/releases/download/v${version}"
+### 2. Open a Docker project
 
-curl -fLO "$base/$asset"
-curl -fLO "$base/checksums.txt"
-grep -E "[[:space:]]${asset}\$" checksums.txt | sha256sum -c -
-tar -xzf "$asset"
-./buildveil version
-./buildveil scan .
-```
+Change directory to the project that contains your root `Dockerfile`.
 
-For other platforms, select the matching archive in the table and verify it against `checksums.txt` before extracting. The release archives contain the CLI and the accompanying README, licence, changelog and security policy.
-
-### Build from source
-
-Requires Go 1.26 or newer. CI currently validates Go 1.26.x and 1.27.x. Filesystem access is anchored with Go’s `os.Root`; this prevents symlink escapes but does not make a concurrently modified build context an immutable snapshot.
-
-```sh
-git clone https://github.com/MrV3nomous/buildveil.git
-cd buildveil
-go test ./...
-go build -trimpath -o buildveil ./cmd/buildveil
-```
-
-Buildveil's core Go module currently has no third-party Go runtime dependencies.
-
-## Commands
-
-### Quick scan
-
-From a project directory containing a root Dockerfile, simply run:
+### 3. Scan it
 
 ```sh
 buildveil
 ```
 
-Buildveil scans the current directory. This is equivalent to `buildveil scan .`.
-
-Scan options can also be passed directly:
+That's it. A bare `buildveil` scans the current directory. This is equivalent to `buildveil scan .`.
 
 ```sh
+# Machine-readable report
 buildveil --format json
+
+# Scan a different context
+buildveil scan ./services/api
+
+# See why a path is included or excluded
+buildveil --explain .env
 ```
 
-To scan another directory, use `buildveil scan PATH`. Run `buildveil --help` for scan options or `buildveil help` for the complete command list.
+**No Buildveil daemon, account or hosted dashboard is required for the core context scan.** Buildveil does not upload your project to a Buildveil service. Docker Compose and Buildx operations use your installed Docker components; optional integrations retain their own runtime, network, registry and authentication requirements.
 
-### Scan a build context
+---
 
-```sh
-buildveil scan .
-buildveil scan . --format json
-buildveil scan . --format sarif > buildveil.sarif
-buildveil scan . --format html > buildveil-report.html
-buildveil scan . --list all
-buildveil scan . --explain .env
-buildveil scan . --max-context-size 104857600 --max-files 10000 --fail-on medium
-buildveil scan . --trivy --format sarif > buildveil-trivy.sarif
-```
+## What Buildveil checks
 
-Common options:
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>01 · See the context</h3>
+      Inventory included and excluded paths, file types, logical sizes, largest files and directories, and the effective ignore decision for a path.
+    </td>
+    <td width="50%" valign="top">
+      <h3>02 · Inspect ignore logic</h3>
+      Understand ordered patterns, negation, common globs, Dockerfile-specific ignore files, unused rules, and rules that never determine the final decision.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>03 · Find risky inputs</h3>
+      Detect selected sensitive filenames and credential-like content in included files. Findings redact matched values and file contents.
+    </td>
+    <td width="50%" valign="top">
+      <h3>04 · Check Dockerfile sources</h3>
+      Validate supported local <code>COPY</code>/<code>ADD</code> sources against the context. Distinguish valid, excluded, missing, and unresolved sources.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>05 · Review changes safely</h3>
+      Compare a proposed <code>.dockerignore</code>, preview suggested additions, or explicitly apply safe suggestions and re-scan.
+    </td>
+    <td width="50%" valign="top">
+      <h3>06 · Put it in the workflow</h3>
+      Enforce severity thresholds, policies, baselines and suppressions. Export text, JSON, SARIF, Markdown, HTML or GitHub workflow annotations.
+    </td>
+  </tr>
+</table>
 
-| Option | Purpose |
-|---|---|
-| `--file` | Dockerfile path relative to context; defaults to `Dockerfile` |
-| `--format` | `text`, `json`, `sarif`, `markdown`, `html` or `github` |
-| `--max-file-size` | Maximum bytes content-scanned in an individual file |
-| `--max-context-size` | Maximum included logical bytes, including Dockerfile/ignore metadata; `0` disables it |
-| `--max-files` | Maximum included non-directory entries, including metadata and symlink/special entries; `0` disables it |
-| `--list` | Print `included`, `excluded` or `all` paths |
-| `--explain` | Explain every matching ignore rule for a path |
-| `--config` | Load a JSON policy file |
-| `--baseline` / `--write-baseline` | Suppress or record stable finding fingerprints |
-| `--ignore` | Suppress a finding rule identifier; repeatable |
-| `--fix` | Apply suggested ignore entries with context-rooted writes, then re-scan; aborts if the scanned root or ignore-file snapshot changed |
-| `--dry-run` | Preview `--fix` changes without writing |
-| `--trivy` | Run the installed Trivy filesystem scanner against staged included regular files |
-| `--fail-on` | `none`, `info`, `low`, `medium`, `high` or `critical` |
+### More than a one-file scanner
 
-**Inventory accounting:** Included and excluded totals count observed non-directory entries. An ignored directory may be pruned without traversing its descendants; those unvisited descendants are therefore not included in excluded totals. Logical byte totals sum filesystem-reported entry sizes and include Dockerfile and ignore-file metadata. They are not estimates of compressed context size or actual bytes transferred to a Docker builder. `--max-files` counts included non-directory entries, including metadata and symlink/special entries.
+- **Compose builds:** discover local service build contexts, overlays, inline Dockerfiles and local additional contexts through `docker compose config`.
+- **Packaging drift:** compare Git-ignored paths with Docker-included paths, spot sensitive-looking tracked files, and inspect npm package contents when Git and npm are available.
+- **Dockerfile checks:** run selected built-in checks, with optional Hadolint and Docker Buildx checks.
+- **Image and SBOM workflows:** invoke installed Trivy, Dockle, Docker Scout, dive and Syft tools through supported adapters.
+- **AI explanations:** request advisory guidance using local Ollama or OpenAI, Anthropic and Google Gemini providers. Cloud providers receive only redacted finding metadata—not source files, paths or matched values.
+- **Developer surfaces:** Go scan API, JavaScript SDK and a VS Code extension. The VS Code extension is still experimental; its extension-host runtime is not yet release-certified.
 
-### Compare a proposed ignore file
+## Run it in CI with GitHub Actions
 
-This command is read-only. Put the proposed file outside the build context when you do not want it counted in the inventory.
-
-```sh
-buildveil ignore compare . --ignore-file ../proposed.dockerignore
-buildveil ignore compare . --ignore-file ../proposed.dockerignore --format markdown
-```
-
-### Audit Compose builds
-
-```sh
-buildveil compose . --file compose.yaml
-buildveil compose . --file compose.yaml --file compose.production.yaml --format sarif
-buildveil compose . --file compose.yaml --trivy
-```
-
-Compose resolution requires Docker Compose to be installed. Compose interpolation is resolved by the Compose CLI. Local contexts are scanned; remote contexts are reported as skipped rather than downloaded.
-
-### Audit Git, Docker and npm ignore boundaries
-
-```sh
-buildveil drift .
-buildveil drift . --format markdown --fail-on medium
-```
-
-Git checks require Git. npm package-boundary checks run when `package.json` and npm are available.
-
-### Lint a Dockerfile
-
-```sh
-buildveil dockerfile lint .
-buildveil dockerfile lint . --hadolint --buildx --format sarif
-```
-
-The built-in checks are a useful first pass, not a replacement for the full Hadolint rule set or Docker's complete Buildx check catalogue. `--hadolint` and `--buildx` invoke those separately installed tools.
-
-Image scan reports include a transparent 0–100 heuristic risk score derived from scanner finding severities and whether the reference is pinned by digest. It is not a provenance, registry-trust or vulnerability-completeness guarantee.
-
-### Scan an image
-
-```sh
-buildveil image scan my-app:latest
-buildveil image scan my-app:latest --tool trivy --tool dockle --tool docker-scout --tool dive
-```
-
-### Generate an SBOM
-
-```sh
-buildveil sbom my-app:latest --tool syft --format cyclonedx-json
-buildveil sbom my-app:latest --tool trivy --format spdx-json --output image.spdx.json
-buildveil sbom my-app:latest --tool docker-scout --format cyclonedx-json
-```
-
-The selected SBOM tool must be installed. Buildveil checks basic format identity and JSON validity; it does not claim a full standards-schema certification of every generated document.
-
-To run Trivy against the effective included context files (without scanning ignored paths), use `buildveil scan . --trivy`. This stages only included regular files into a private temporary directory, applies the per-file size limit and removes the staging directory after the scan. Trivy and its database/network configuration remain external dependencies.
-
-### AI-assisted remediation guidance
-
-Buildveil can request an advisory remediation review from a local Ollama model or an OpenAI, Anthropic or Google Gemini API. It reads a Buildveil JSON report and sends only aggregate counts plus finding rule identifiers, severities and line numbers. File paths, source content, matched values and raw finding messages are deliberately excluded. Cloud providers will still receive this redacted metadata; use the local provider when you want to keep the request on your machine.
-
-```sh
-buildveil scan . --format json > buildveil.json
-buildveil ai explain --report buildveil.json --provider ollama --model qwen2.5-coder:7b --output remediation.md
-
-$env:OPENAI_API_KEY = "your-key"
-buildveil ai explain --report buildveil.json --provider openai --model gpt-4.1-mini --output remediation.md
-
-$env:ANTHROPIC_API_KEY = "your-key"
-buildveil ai explain --report buildveil.json --provider anthropic --model claude-model-name
-
-$env:GOOGLE_API_KEY = "your-key"
-buildveil ai explain --report buildveil.json --provider google --model gemini-2.5-flash
-```
-
-AI guidance is advisory. Buildveil does not execute generated commands or apply AI-generated changes. Review and test all recommendations. Provider credentials are read from `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GOOGLE_API_KEY`; no key is required for Ollama.
-
-### Inspect and invoke optional tools
-
-```sh
-buildveil tools
-buildveil tools --format json
-buildveil tool docksec --help
-buildveil tool dockerdna --help
-buildveil tool docker-doctor --help
-buildveil tool docker-scout cves --help
-buildveil tool docker-buildx build --check .
-buildveil version
-```
-
-`buildveil tool NAME ...` passes arguments to an explicitly allowlisted, separately installed executable and returns its exit status. This provides one entry point for upstream products; it does not bundle them, reimplement them, normalise every output format or make their full feature sets native Buildveil capabilities. Use each upstream tool's own documentation, configuration, credentials and licence terms.
-
-## GitHub Action
-
-Buildveil provides a composite action. Pin the published release tag in your workflow; `v0.2.4` is the current testing release.
+Add this workflow to `.github/workflows/buildveil.yml`:
 
 ```yaml
 name: Docker build-input security
-on: [pull_request, push]
+
+on:
+  pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -293,74 +165,117 @@ jobs:
   buildveil:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: MrV3nomous/buildveil@v0.2.4
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Inspect Docker build inputs
+        uses: MrV3nomous/buildveil@v0.2.4
         with:
           context: .
           fail-on: high
           format: github
 ```
 
-For SARIF output, set `format: sarif`, then upload the reported file with GitHub's code-scanning upload action and the required `security-events: write` permission.
+The action installs the requested Go version, runs Buildveil, and writes GitHub workflow annotations. Set `fail-on` to `none`, `info`, `low`, `medium`, `high` or `critical` to choose the gate. You can provide a JSON policy with the `config` input.
 
-## Policy file
+For reusable reports, set `format: sarif` and `report-path: buildveil-report`, then upload `buildveil-report.sarif` using GitHub's code-scanning upload action. That workflow needs the `security-events: write` permission.
 
-Policy files are JSON. Unknown fields and invalid thresholds are rejected.
+> The GitHub Action is usable directly from this repository today. GitHub Marketplace publication is a separate release step; it is not yet listed as a Marketplace action.
 
-```json
-{
-  "max_file_size_bytes": 4194304,
-  "max_context_size_bytes": 104857600,
-  "max_context_files": 10000,
-  "fail_on": "high",
-  "ignore_rules": [],
-  "require_dockerignore": true,
-  "require_non_root_user": true,
-  "require_healthcheck": false,
-  "deny_latest_tag": true
-}
-```
+---
 
-Use it with:
+## A focused tool, not another everything-scanner
 
-```sh
-buildveil scan . --config buildveil.policy.json
-```
+Buildveil is strongest **before there is an image to scan**. It connects the Docker ignore decision, the local files available to the builder, selected secret signals, and Dockerfile source references in one build-context report.
 
-## Exit codes
+| Tool | Its centre of gravity | Where Buildveil adds value |
+|---|---|---|
+| **Buildveil** | Local Docker build-context inventory and pre-build input checks | The context boundary is the product: explain ignore decisions, inspect included paths, check supported local `COPY`/`ADD` sources, compare proposed ignore rules. |
+| [Trivy](https://trivy.dev/) | Vulnerability, secret, misconfiguration and licence scanning across images, filesystems and other targets | Buildveil adds Docker-context-aware inventory and ignore explanations; it can also stage included context files for an optional Trivy filesystem scan. |
+| [Docker Scout](https://docs.docker.com/scout/) | Image component inventory, SBOM-backed vulnerability analysis and remediation guidance | Buildveil runs earlier, before an image is built; Scout goes deeper on image composition and vulnerability lifecycle. |
+| [Hadolint](https://github.com/hadolint/hadolint) | Dockerfile syntax, best-practice and shell linting | Buildveil checks the files available to the build and supported local `COPY`/`ADD` sources; it can invoke Hadolint for deeper lint rules. |
+| [Docker Buildx checks](https://docs.docker.com/build/checks/) | BuildKit's native Dockerfile and build-configuration checks | Buildveil adds context inventory, ignore-rule reasoning and local source checks; Buildx supplies the builder's own checks. |
+| [Dockle](https://github.com/goodwithtech/dockle) | Container-image hygiene and CIS-oriented image checks | Buildveil examines inputs before an image exists; Dockle evaluates the resulting image. |
+| [dive](https://github.com/wagoodman/dive) | Image layers, changed files and estimated wasted space | Buildveil helps inspect what may enter the build; dive helps inspect what ended up in the image layers. |
+| [Syft](https://github.com/anchore/syft) | Software bill of materials for images, filesystems and archives | Buildveil focuses on context exposure and build-input mistakes; Syft produces package inventories and SBOMs. Buildveil can invoke Syft for SBOM generation. |
 
-- `0`: completed and no finding reached the configured failure threshold.
-- `1`: at least one unsuppressed finding reached the configured threshold.
-- `2`: invalid input, incomplete tool execution or scan/runtime error, depending on the command.
+**The point is not to replace these tools.** Use Buildveil to review the inputs, then use the specialist scanners that answer the next questions. The detailed scope matrix and integration boundaries are in [the product comparison](docs/PRODUCT_COMPARISON.md).
 
-## Security and correctness boundaries
+---
 
-- The production ignore matcher is Buildveil's own implementation. It is compared with the pinned Moby `patternmatcher` v0.6.1 reference in the committed differential corpus; Moby is imported by tests only. The corpus covers LF, CRLF and mixed LF/CRLF input (including UTF-8 BOM); lone-CR line endings and cases outside the corpus are not part of the declared compatibility scope. Buildveil retains Dockerfile and selected ignore-file entries as inventory metadata and may prune ignored directory descendants. Its logical inventory is not a byte-for-byte model of the context transferred by a builder.
-- Filesystem inventory is a local logical view, not an immutable snapshot or byte-for-byte archive of every Docker/BuildKit transfer. Sparse files, concurrent modifications, symlink semantics, tar metadata, lazy transfer and builder-specific behavior can make actual transfer accounting differ.
-- Symlinks are listed but not followed or content-scanned. Their presence makes the scan incomplete. Non-regular entries are skipped and make the scan incomplete.
-- Included root `.dockerignore` and Dockerfile-specific ignore metadata files are content-scanned under the configured per-file inspection limit. An effective ignore file also has a 1 MiB parser-input cap; exceeding that cap fails the scan closed rather than silently accepting unparsed rules. Other included ignore metadata that exceeds the per-file inspection limit makes the scan incomplete. Credential detection and source-value redaction remain heuristic and are not a proof that all secrets have been found or removed.
-- Files above `--max-file-size` are visible and make the scan incomplete. A clean result must not be interpreted as a complete content scan when `summary.incomplete` is true.
-- Built-in Dockerfile source analysis is a bounded implementation, not a complete Dockerfile or BuildKit parser. It recognizes shell-form and JSON-form source/destination lists and these option boundaries: COPY (--from, --chown, --chmod, --exclude, --link, --parents) and ADD (--chown, --chmod, --checksum, --exclude, --link, --keep-git-dir, --unpack). Recognizing an option boundary does not validate the option's complete semantics or execute it. Buildveil resolves only local build-context sources. Sources using COPY --from (build stages, named contexts or images), variable-expanded paths, remote URLs/Git sources, and unknown or ambiguous options are reported as UNCHECKED rather than treated as verified. Heredoc handling and glob matching are limited to the implemented cases and tests. Buildveil does not perform variable expansion, stage or named-context resolution, remote downloads or full BuildKit execution. Use Docker Buildx checks and actual builds to supplement the built-in analysis where available.
-- Compose uses the Docker CLI to resolve configuration. Remote Git/HTTP contexts and service-based contexts are not downloaded or scanned. Some Compose build options may not yet have a complete local equivalent.
-- Secret detection is finite and heuristic. Encoded, transformed, split or unknown credentials may be missed; harmless high-entropy strings and sensitive-looking filenames may be flagged. No scanner can prove the absence of secrets.
-- Image scanning, SBOM generation and some Dockerfile checks depend on optional external programs. Adapter parser tests do not replace running every external tool against real images and versions in your environment.
-- AI-generated remediation guidance is optional and requires a configured provider. The AI adapter intentionally excludes paths, file contents and finding messages from its request; only counts, rule IDs, severities and line numbers are sent. The HTML report is a generated, self-contained report. The VS Code extension source is included under `vscode-extension/` and provides context exploration plus unsaved `.dockerignore` impact preview. A compiled VSIX is not included in the source archive; package the extension in your release environment. JavaScript syntax checks pass, but the extension has not yet been runtime-tested inside the VS Code extension host.
-- Baselines and ignore-file fixes are local files. CLI ignore-file fixes are written relative to the scanned context root and refuse to proceed when the root or effective ignore-file snapshot has changed. Atomic replacement preserves existing permission bits where supported, but does not preserve custom ACLs, extended attributes or other platform-specific file metadata; replacement files inherit parent-directory defaults. Fixes should still be reviewed; Buildveil does not prove every application build remains semantically correct after a suggested ignore change.
-- Buildveil does not transmit project files or matched values. External tools it invokes may independently access registries, networks or vulnerability databases according to their configuration.
+## Useful commands
 
-Use Buildveil as one layer in a defence-in-depth process. Keep Docker/BuildKit, registry, dependency, runtime and host security controls in place.
+| Goal | Command |
+|---|---|
+| Scan this project | `buildveil` |
+| Get scan options | `buildveil --help` |
+| Get all commands | `buildveil help` |
+| Scan another context | `buildveil scan ./path/to/context` |
+| Export JSON or SARIF | `buildveil --format json` · `buildveil --format sarif` |
+| List every observed path | `buildveil scan . --list all` |
+| Explain an ignore decision | `buildveil --explain .env` |
+| Compare an ignore proposal | `buildveil ignore compare . --ignore-file ../proposed.dockerignore` |
+| Audit Compose services | `buildveil compose . --file compose.yaml` |
+| Compare Git and Docker boundaries | `buildveil drift .` |
+| Lint Dockerfile | `buildveil dockerfile lint .` |
+| Inspect integrations | `buildveil tools` |
+| Scan an image with installed tools | `buildveil image scan my-app:latest --tool trivy --tool dockle` |
+| Generate an SBOM with installed tools | `buildveil sbom my-app:latest --tool syft --format cyclonedx-json` |
 
-## Development and validation
+Run `buildveil --help` for all scan flags. The [detailed guide](DETAILED_GUIDE.md) retains the full command reference, policy example, report formats, AI provider setup and technical caveats.
 
-```sh
-go test ./...
-go test -race ./...
-go vet ./...
-go build -trimpath ./cmd/buildveil
-```
+## Integrations are optional
 
-CI runs Go tests, vet and builds on Linux, macOS and Windows; race tests run on Linux. Docker Engine, BuildKit and Compose end-to-end fixtures run on Linux CI. Release archives are produced for Linux, macOS and Windows on amd64 and arm64. The VS Code extension is provided as source in this repository; its extension-host behavior has not yet been qualified as part of this release.
+Buildveil's core scanner is a Go program. The following tools are **not bundled**; install them separately when you need their capabilities.
 
-## License
+| Tool | Buildveil workflow |
+|---|---|
+| Trivy | Image scanning; filesystem scan of staged included context files |
+| Docker Scout | Image CVE and supported SBOM workflows |
+| Dockle | Image hygiene checks |
+| dive | Image-layer efficiency gate |
+| Hadolint | Dockerfile and `RUN` shell linting |
+| Docker Buildx | Native build checks |
+| Syft | CycloneDX and SPDX SBOM generation |
+| DockSec, DockerDNA, Docker Doctor | Controlled CLI pass-through; upstream tools remain responsible for their own features and output |
 
-MIT. See [LICENSE](LICENSE).
+Run `buildveil tools` to see which supported executables are available on your machine. Each integration keeps its own licensing, network, registry authentication and database requirements.
+
+## Reports and exit codes
+
+Buildveil can emit **text, JSON, SARIF 2.1.0, Markdown, HTML and GitHub workflow annotations**, depending on the command. JSON policy files can define context budgets, failure thresholds and selected Dockerfile checks. Baselines and rule suppressions help keep repeat scans actionable.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Scan completed and no finding reached the configured failure threshold. |
+| `1` | At least one unsuppressed finding reached the configured failure threshold. |
+| `2` | Invalid input, incomplete tool execution or a scan/runtime error, depending on the command. |
+
+## Designed to be transparent about its limits
+
+Buildveil is a security aid, not a proof that a build or image is safe.
+
+- Secret detection is heuristic and finite. Unknown, transformed, split or encoded credentials can be missed; benign high-entropy values can be flagged.
+- The Docker ignore matcher is differentially tested against a pinned Moby `patternmatcher` v0.6.1 corpus. This is bounded evidence, not certification against every Docker, Moby or BuildKit case.
+- `COPY`/`ADD` analysis is a bounded implementation. Build stages, named contexts, variables, remote sources and ambiguous cases may be reported as unchecked rather than verified.
+- The inventory is a local logical view, not an immutable snapshot or byte-for-byte reproduction of the builder's transfer. Symlinks and unsupported entries are not followed; oversized or unreadable files can make a scan incomplete.
+- Compose remote Git/HTTP and service-based contexts are reported but are not downloaded or fully reconstructed.
+- Optional integrations are separate programs. Buildveil does not bundle them or reimplement their full scanners.
+- A clean result with `summary.incomplete: true` is not a complete content scan. Review the report's completeness status.
+
+For the full filesystem race model, parser limits, supported ignore behavior and redaction boundaries, read [SECURITY.md](SECURITY.md) and the [detailed guide](DETAILED_GUIDE.md).
+
+## Project status and documentation
+
+Buildveil **v0.2.4 is a public testing release**. The v1.0.0 release gates are tracked separately and must be completed before calling the project 1.0-ready.
+
+- [Detailed CLI and installation guide](DETAILED_GUIDE.md)
+- [Product comparison and integration boundaries](docs/PRODUCT_COMPARISON.md)
+- [Competitive parity register](docs/COMPETITIVE_PARITY.md)
+- [v1.0 completion checklist](docs/V1_RELEASE_CHECKLIST.md)
+- [Security policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+- [MIT License](LICENSE)
+
+<p align="center"><strong>Know what goes in. Build with your eyes open.</strong></p>
