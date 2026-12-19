@@ -259,3 +259,27 @@ func TestRequiredDockerignorePolicyRejectsIgnoreFileAppearingAfterScan(t *testin
 	}
 	t.Fatalf("a newly appeared ignore file must not satisfy policy for a scan that did not inspect it: %#v", result.Findings)
 }
+
+func TestNormalizeCommandArgs(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"empty", nil, []string{"scan", "."}},
+		{"direct flags", []string{"--format", "json"}, []string{"scan", "--format", "json"}},
+		{"explicit scan", []string{"scan", "."}, []string{"scan", "."}},
+		{"tools", []string{"tools"}, []string{"tools"}},
+		{"version", []string{"version"}, []string{"version"}},
+		{"help", []string{"help"}, []string{"help"}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := normalizeCommandArgs(test.args)
+			if strings.Join(got, "\x00") != strings.Join(test.want, "\x00") {
+				t.Fatalf("got %q, want %q", got, test.want)
+			}
+		})
+	}
+}

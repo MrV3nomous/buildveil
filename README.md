@@ -133,6 +133,24 @@ Buildveil's core Go module currently has no third-party Go runtime dependencies.
 
 ## Commands
 
+### Quick scan
+
+From a project directory containing a root Dockerfile, simply run:
+
+```sh
+buildveil
+```
+
+Buildveil scans the current directory. This is equivalent to `buildveil scan .`.
+
+Scan options can also be passed directly:
+
+```sh
+buildveil --format json
+```
+
+To scan another directory, use `buildveil scan PATH`. Run `buildveil --help` for scan options or `buildveil help` for the complete command list.
+
 ### Scan a build context
 
 ```sh

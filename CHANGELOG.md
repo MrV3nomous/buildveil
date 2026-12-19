@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bare `buildveil` now scans the current directory; scan flags can be passed without the explicit `scan` subcommand.
+
 ## 0.2.4 - 2026-12-18
 
 - Redacted credential-bearing Dockerfile `COPY`/`ADD` source values, remote URL user information and recognized sensitive query parameters before report serialization; removed raw `--from` references from unresolved-source reasons.
