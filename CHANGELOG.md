@@ -6,7 +6,7 @@
 - Updated the README and detailed guide to use the coordinated v0.2.7 release examples and downloads.
 - Aligned the JavaScript SDK and VS Code extension package manifests for the coordinated v0.2.7 release.
 - Added a reproducible workflow to package and attach the SDK tarball and VSIX to the GitHub Release, with explicitly gated optional registry publication.
-- Kept branch-reference GitHub Action execution on the latest published CLI version while preparing a new release.
+- Updated the branch-reference GitHub Action fallback to v0.2.7 after publication.
 - Updated release and v1.0 readiness documentation with completed v0.2.5 CI, integration and publication evidence.
 
 ## 0.2.5 - 2026-12-20

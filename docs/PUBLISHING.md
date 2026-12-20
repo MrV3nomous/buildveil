@@ -1,20 +1,20 @@
-# Buildveil developer-package publishing
+# Buildveil distribution and package publishing
 
 This page separates what is already public from the developer packages that still need registry credentials or publisher setup.
 
 ## Current distribution status
 
-| Deliverable | Latest available | Next version | Status |
-|---|---:|---:|---|
-| Buildveil CLI | 0.2.5 | 0.2.7 | Latest published CLI release. The v0.2.6 tag exists but has no published release; v0.2.7 is being prepared. |
-| JavaScript/TypeScript SDK | 0.2.5 | 0.2.7 | The v0.2.5 tarball is attached to GitHub Releases; the npm registry package has not been published. |
-| VS Code Context Explorer | 0.2.5 | 0.2.7 | The v0.2.5 VSIX is attached to GitHub Releases; neither the Visual Studio Marketplace nor Open VSX listing is published. |
+| Deliverable | Available version | Distribution status |
+|---|---|---|
+| Buildveil CLI | v0.2.7 | Published on GitHub Releases for Windows, macOS and Linux on AMD64 and ARM64. |
+| JavaScript/TypeScript SDK | v0.2.7 | Package tarball is attached to GitHub Releases. The npm registry package has not been published. |
+| VS Code Context Explorer | v0.2.7 | VSIX package is attached to GitHub Releases. Visual Studio Marketplace and Open VSX publication remain separate tasks. |
 
-The v0.2.5 GitHub CLI release is complete. Version 0.2.6 has a protected tag but no published GitHub Release because its release workflow failed. The next coordinated CLI, SDK and VS Code package version is 0.2.7. npm and Visual Studio Marketplace publication are separate distribution channels.
+The v0.2.6 tag exists but has no published GitHub Release. Version v0.2.7 is the current coordinated release.
 
-## Build and attach the SDK and VSIX to GitHub Releases
+## GitHub Release package assets
 
-After the v0.2.7 GitHub Release has been published, run **Actions → Ecosystem packages → Run workflow** on `main`:
+The v0.2.7 GitHub Release is published and already contains the SDK tarball, VSIX and ecosystem checksums. To regenerate and reattach these packages, run **Actions → Ecosystem packages → Run workflow** on `main`:
 
 - Set `version` to `0.2.7`.
 - Leave `publish_npm` and `publish_marketplace` unchecked for a packaging-only run.
