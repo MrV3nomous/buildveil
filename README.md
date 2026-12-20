@@ -8,7 +8,7 @@
     <a href="#quick-start">Quick start</a> ·
     <a href="#github-actions">GitHub Actions</a> ·
     <a href="docs/PRODUCT_COMPARISON.md">Product comparison</a> ·
-    <a href="vscode-extension/README.md">VS Code extension</a> Â·
+    <a href="vscode-extension/README.md">VS Code extension</a> ·
     <a href="docs/PUBLISHING.md">Developer package publishing</a>
   </p>
 </div>

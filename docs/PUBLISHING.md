@@ -14,7 +14,7 @@ The GitHub CLI release is complete. npm and editor-marketplace publication are s
 
 ## Build and attach the SDK and VSIX to GitHub Releases
 
-After this change is merged, run **Actions â†’ Ecosystem packages â†’ Run workflow** on `main`:
+After this change is merged, run **Actions → Ecosystem packages → Run workflow** on `main`:
 
 - Set `version` to `0.2.5`.
 - Leave `publish_npm` and `publish_marketplace` unchecked for a packaging-only run.
