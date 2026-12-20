@@ -169,7 +169,9 @@ async function main() {
       launchArgs: [
         workspace,
         ...profileArgs,
-        "--disable-telemetry"
+        "--disable-telemetry",
+        "--disable-gpu",
+        "--disable-dev-shm-usage"
       ]
     });
     if (exitCode !== 0) throw new Error("VS Code Extension Host returned exit code " + exitCode);
