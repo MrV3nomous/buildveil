@@ -244,7 +244,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$REPORT_PATH" = ".buildveil-ci/action-default-version.json"
-          test "$BUILDVEIL_VERSION" = "v0.2.5"
+          test "$BUILDVEIL_VERSION" = "v0.2.7"
           test -s "$REPORT_PATH"
           jq -e '.schema_version == "1.0"' "$REPORT_PATH"
 

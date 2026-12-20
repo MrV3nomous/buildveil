@@ -2,7 +2,7 @@ name: Buildveil
 description: Audit Docker build inputs for exposed credentials, unsafe paths and context regressions
 inputs:
   version:
-    description: Buildveil release tag or full commit SHA to install; defaults to this action's release ref or v0.2.5 on branch refs
+    description: Buildveil release tag or full commit SHA to install; defaults to this action's release ref or v0.2.7 on branch refs
     required: false
     default: ''
   context:
@@ -60,7 +60,7 @@ runs:
           if [[ "$BUILDVEIL_ACTION_REF" =~ $version_pattern ]]; then
             BUILDVEIL_VERSION="$BUILDVEIL_ACTION_REF"
           else
-            BUILDVEIL_VERSION="v0.2.5"
+            BUILDVEIL_VERSION="v0.2.7"
           fi
         fi
         if [[ ! "$BUILDVEIL_VERSION" =~ $version_pattern ]]; then

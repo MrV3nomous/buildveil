@@ -73,7 +73,7 @@ That's it. Buildveil scans the selected context and writes findings as GitHub Ac
 
 | Input | Default | Description |
 |---|---|---|
-| `version` | Automatic | Buildveil release tag or full commit SHA. Defaults to the Action's release ref, or `v0.2.5` for branch refs. |
+| `version` | Automatic | Buildveil release tag or full commit SHA. Defaults to the Action's release ref, or `v0.2.7` for branch refs. |
 | `context` | `.` | Relative path to the Docker build context. |
 | `fail-on` | `high` | Minimum finding severity that causes the scan to fail. |
 | `format` | `github` | Output format: `github`, `text`, `json`, `sarif`, `markdown` or `html`. |
