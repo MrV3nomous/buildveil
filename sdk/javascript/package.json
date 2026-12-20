@@ -1,29 +1,49 @@
 {
-  "name": "@buildveil/sdk",
-  "version": "0.2.3",
-  "description": "JavaScript and TypeScript SDK for the Buildveil Docker build security CLI.",
-  "license": "MIT",
-  "type": "module",
-  "main": "./index.mjs",
-  "types": "./index.d.mts",
-  "exports": {
-    ".": {
-      "types": "./index.d.mts",
-      "import": "./index.mjs"
-    }
-  },
-  "engines": {
-    "node": ">=18"
-  },
-  "scripts": {
-    "test": "node --test",
-    "check": "node --check index.mjs && node --check test/sdk.test.mjs"
-  },
-  "files": [
-    "index.mjs",
-    "index.d.ts",
-    "README.md",
-    "LICENSE",
-    "index.d.mts"
-  ]
+    "name":  "@buildveil/sdk",
+    "version":  "0.2.5",
+    "description":  "JavaScript and TypeScript SDK for the Buildveil Docker build security CLI.",
+    "license":  "MIT",
+    "type":  "module",
+    "main":  "./index.mjs",
+    "types":  "./index.d.mts",
+    "exports":  {
+                    ".":  {
+                              "types":  "./index.d.mts",
+                              "import":  "./index.mjs"
+                          }
+                },
+    "engines":  {
+                    "node":  "\u003e=18"
+                },
+    "scripts":  {
+                    "test":  "node --test",
+                    "check":  "node --check index.mjs \u0026\u0026 node --check test/sdk.test.mjs"
+                },
+    "files":  [
+                  "index.mjs",
+                  "index.d.ts",
+                  "README.md",
+                  "LICENSE",
+                  "index.d.mts"
+              ],
+    "repository":  {
+                       "type":  "git",
+                       "url":  "git+https://github.com/MrV3nomous/buildveil.git",
+                       "directory":  "sdk/javascript"
+                   },
+    "homepage":  "https://github.com/MrV3nomous/buildveil/tree/main/sdk/javascript#readme",
+    "bugs":  {
+                 "url":  "https://github.com/MrV3nomous/buildveil/issues"
+             },
+    "keywords":  [
+                     "docker",
+                     "docker-build",
+                     "build-context",
+                     "dockerignore",
+                     "security",
+                     "typescript"
+                 ],
+    "publishConfig":  {
+                          "access":  "public"
+                      }
 }

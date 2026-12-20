@@ -4,6 +4,13 @@ The SDK wraps the Buildveil executable and exposes typed functions for Node.js a
 
 Requires Node.js 18 or newer.
 
+## Install
+
+```sh
+npm install @buildveil/sdk
+```
+
+Install the Buildveil CLI separately from the [GitHub releases](https://github.com/MrV3nomous/buildveil/releases/latest). The SDK invokes that local executable; it does not bundle the CLI.
 ```sh
 npm test
 npm run check

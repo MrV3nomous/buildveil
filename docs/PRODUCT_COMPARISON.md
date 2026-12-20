@@ -78,4 +78,4 @@ Local scans and the composite GitHub Action can enforce severity thresholds and 
 - [dive repository](https://github.com/wagoodman/dive)
 - [Syft repository and SBOM documentation](https://github.com/anchore/syft)
 
-*Comparison reflects the capabilities and integrations available in Buildveil v0.2.4. Refer to the linked official documentation for the latest details about upstream tools.*
+*Comparison reflects the capabilities and integrations available in Buildveil v0.2.5. Refer to the linked official documentation for the latest details about upstream tools.*

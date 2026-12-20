@@ -41,7 +41,7 @@ Status meanings:
 | Markdown and JSON output | Implemented | Schema validation and compatibility guarantees can be strengthened |
 | SARIF 2.1.0 output | Partial | JSON structure tests exist; official OASIS schema and GitHub code-scanning ingestion not yet validated |
 | GitHub workflow annotations | Implemented | Annotation escaping tests exist; live GitHub Actions run still required |
-| GitHub Action | Implemented | Release tag must exist before consumers can reference it; the action has not been exercised in a live consumer repository |
+| GitHub Action | Implemented | Released at v0.2.5 and exercised in a repository-local consumer smoke workflow; independent consumer-repository verification remains open |
 | TypeScript/JavaScript public API | Implemented | SDK methods and declarations are tested; compatibility contract is not semver-guaranteed |
 | Public Go scan API | Implemented | Semver compatibility contract is not yet established |
 | Interactive HTML context report | Implemented | Generated report, not a live project workspace |

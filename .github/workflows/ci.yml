@@ -49,6 +49,7 @@ jobs:
           node-version: '24.x'
       - run: node --check sdk/javascript/index.mjs
       - run: npm test --prefix sdk/javascript
+      - run: npm pack --dry-run ./sdk/javascript
       - run: npm run check --prefix vscode-extension
       - run: npm test --prefix vscode-extension
 
