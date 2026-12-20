@@ -6,7 +6,7 @@ on:
       version:
         description: Existing GitHub Release version, without the v prefix
         required: true
-        default: "0.2.5"
+        default: "0.2.7"
         type: string
       publish_npm:
         description: Publish @buildveil/sdk to npm (requires NPM_TOKEN and scope access)
@@ -58,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Version must be a stable semantic version such as 0.2.5." >&2
+            echo "Version must be a stable semantic version such as 0.2.7." >&2
             exit 2
           fi
           node <<'NODE'

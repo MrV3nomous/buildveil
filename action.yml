@@ -64,7 +64,7 @@ runs:
           fi
         fi
         if [[ ! "$BUILDVEIL_VERSION" =~ $version_pattern ]]; then
-          echo "Buildveil version must be a semantic version tag such as v0.2.5 or a full 40-character commit SHA." >&2
+          echo "Buildveil version must be a semantic version tag such as v0.2.7 or a full 40-character commit SHA." >&2
           exit 2
         fi
         printf 'buildveil_version=%s\n' "$BUILDVEIL_VERSION" >> "$GITHUB_OUTPUT"

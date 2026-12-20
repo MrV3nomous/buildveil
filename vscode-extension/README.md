@@ -49,10 +49,10 @@ vsce package
 The generated filename includes the version in `package.json`. For the current package version:
 
 ```sh
-code --install-extension ./buildveil-context-explorer-0.2.5.vsix
+code --install-extension ./buildveil-context-explorer-0.2.7.vsix
 ```
 
-You can also install the generated file from VS Code using the **Install from VSIX...** command. Marketplace publication is handled separately from the CLI release. The package is prepared at version 0.2.5; publisher registration and a Marketplace Personal Access Token are required before it can be published. See [the publishing guide](../docs/PUBLISHING.md).
+You can also install the generated file from VS Code using the **Install from VSIX...** command. Marketplace publication is handled separately from the CLI release. The package is prepared at version 0.2.7; publisher registration and a Marketplace Personal Access Token are required before it can be published. See [the publishing guide](../docs/PUBLISHING.md).
 
 ## Develop and test
 
