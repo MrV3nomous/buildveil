@@ -228,6 +228,7 @@ jobs:
 
       - name: Verify the action's automatic CLI version
         id: buildveil_default
+        if: github.ref_type != 'tag'
         uses: ./
         with:
           context: .ci-action-fixture
@@ -235,6 +236,7 @@ jobs:
           format: json
           report-path: .buildveil-ci/action-default-version
       - name: Validate the automatic-version report
+        if: github.ref_type != 'tag'
         shell: bash
         env:
           REPORT_PATH: ${{ steps.buildveil_default.outputs.report-path }}

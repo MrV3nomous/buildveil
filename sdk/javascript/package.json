@@ -1,6 +1,6 @@
 {
     "name":  "@buildveil/sdk",
-    "version":  "0.2.5",
+    "version":  "0.2.7",
     "description":  "JavaScript and TypeScript SDK for the Buildveil Docker build security CLI.",
     "license":  "MIT",
     "type":  "module",

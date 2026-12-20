@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-- Corrected the v0.2.5 installation examples and version references across the README and detailed guide.
-- Aligned the JavaScript SDK and VS Code extension package versions with the v0.2.5 CLI release.
+- Stabilized the installed-VSIX CI runner on legacy VS Code 1.85.0 with headless Electron launch flags.
+- Updated the README and detailed guide to use the coordinated v0.2.7 release examples and downloads.
+- Aligned the JavaScript SDK and VS Code extension package manifests for the coordinated v0.2.7 release.
 - Added a reproducible workflow to package and attach the SDK tarball and VSIX to the GitHub Release, with explicitly gated optional registry publication.
-- Made the GitHub Action resolve the CLI version from its own release ref, with a v0.2.5 fallback for branch references.
+- Kept branch-reference GitHub Action execution on the latest published CLI version while preparing a new release.
 - Updated release and v1.0 readiness documentation with completed v0.2.5 CI, integration and publication evidence.
 
 ## 0.2.5 - 2026-12-20

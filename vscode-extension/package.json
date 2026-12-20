@@ -2,7 +2,7 @@
     "name":  "buildveil-context-explorer",
     "displayName":  "Buildveil Context Explorer",
     "description":  "Explore Docker build-context inventory, security findings and ignore-rule decisions.",
-    "version":  "0.2.5",
+    "version":  "0.2.7",
     "publisher":  "mrv3nomous",
     "license":  "MIT",
     "engines":  {
