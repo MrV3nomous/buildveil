@@ -37,17 +37,17 @@ Download the archive for your operating system and CPU architecture from the [la
 
 | Platform | Release archive |
 |---|---|
-| Windows x64 | `buildveil_0.2.4_windows_amd64.zip` |
-| Windows ARM64 | `buildveil_0.2.4_windows_arm64.zip` |
-| macOS Intel | `buildveil_0.2.4_darwin_amd64.tar.gz` |
-| macOS Apple silicon | `buildveil_0.2.4_darwin_arm64.tar.gz` |
-| Linux x64 | `buildveil_0.2.4_linux_amd64.tar.gz` |
-| Linux ARM64 | `buildveil_0.2.4_linux_arm64.tar.gz` |
+| Windows x64 | `buildveil_0.2.5_windows_amd64.zip` |
+| Windows ARM64 | `buildveil_0.2.5_windows_arm64.zip` |
+| macOS Intel | `buildveil_0.2.5_darwin_amd64.tar.gz` |
+| macOS Apple silicon | `buildveil_0.2.5_darwin_arm64.tar.gz` |
+| Linux x64 | `buildveil_0.2.5_linux_amd64.tar.gz` |
+| Linux ARM64 | `buildveil_0.2.5_linux_arm64.tar.gz` |
 
 **Windows PowerShell — download and verify the x64 release:**
 
 ```powershell
-$version = "0.2.4"
+$version = "0.2.5"
 $asset = "buildveil_${version}_windows_amd64.zip"
 $base = "https://github.com/MrV3nomous/buildveil/releases/download/v$version"
 
@@ -167,8 +167,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Inspect Docker build inputs
-        uses: MrV3nomous/buildveil@v0.2.4
+        uses: MrV3nomous/buildveil@v0.2.5
         with:
+          version: v0.2.5
           context: .
           fail-on: high
           format: github

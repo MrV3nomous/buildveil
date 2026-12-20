@@ -1,71 +1,83 @@
 {
-  "name": "buildveil-context-explorer",
-  "displayName": "Buildveil Context Explorer",
-  "description": "Explore Docker build-context inventory, security findings and ignore-rule decisions.",
-  "version": "0.2.3",
-  "publisher": "mrv3nomous",
-  "license": "MIT",
-  "engines": {
-    "vscode": "^1.85.0"
-  },
-  "categories": [
-    "Other",
-    "Visualization"
-  ],
-  "main": "./extension.js",
-  "activationEvents": [
-    "onCommand:buildveil.scanContext",
-    "onCommand:buildveil.openContextExplorer",
-    "onCommand:buildveil.previewIgnoreChanges"
-  ],
-  "contributes": {
-    "commands": [
-      {
-        "command": "buildveil.scanContext",
-        "title": "Buildveil: Scan Build Context"
-      },
-      {
-        "command": "buildveil.openContextExplorer",
-        "title": "Buildveil: Open Context Explorer"
-      },
-      {
-        "command": "buildveil.previewIgnoreChanges",
-        "title": "Buildveil: Preview .dockerignore Changes"
-      }
-    ],
-    "configuration": {
-      "title": "Buildveil",
-      "properties": {
-        "buildveil.executable": {
-          "type": "string",
-          "default": "buildveil",
-          "description": "Buildveil executable name or absolute path."
-        },
-        "buildveil.context": {
-          "type": "string",
-          "default": "${workspaceFolder}",
-          "description": "Docker build context path."
-        },
-        "buildveil.dockerfile": {
-          "type": "string",
-          "default": "Dockerfile",
-          "description": "Dockerfile path relative to the selected build context."
-        },
-        "buildveil.maxFileSize": {
-          "type": "integer",
-          "default": 4194304,
-          "minimum": 1,
-          "description": "Maximum number of bytes inspected in an individual file."
-        }
-      }
-    }
-  },
-  "scripts": {
-    "check": "node --check extension.js && node --check test/webview.test.cjs",
-    "test": "node --test test/*.test.cjs"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/MrV3nomous/buildveil.git"
-  }
+    "name":  "buildveil-context-explorer",
+    "displayName":  "Buildveil Context Explorer",
+    "description":  "Explore Docker build-context inventory, security findings and ignore-rule decisions.",
+    "version":  "0.2.5",
+    "publisher":  "mrv3nomous",
+    "license":  "MIT",
+    "engines":  {
+                    "vscode":  "^1.85.0"
+                },
+    "categories":  [
+                       "Other",
+                       "Visualization"
+                   ],
+    "main":  "./extension.js",
+    "activationEvents":  [
+                             "onCommand:buildveil.scanContext",
+                             "onCommand:buildveil.openContextExplorer",
+                             "onCommand:buildveil.previewIgnoreChanges"
+                         ],
+    "contributes":  {
+                        "commands":  [
+                                         {
+                                             "command":  "buildveil.scanContext",
+                                             "title":  "Buildveil: Scan Build Context"
+                                         },
+                                         {
+                                             "command":  "buildveil.openContextExplorer",
+                                             "title":  "Buildveil: Open Context Explorer"
+                                         },
+                                         {
+                                             "command":  "buildveil.previewIgnoreChanges",
+                                             "title":  "Buildveil: Preview .dockerignore Changes"
+                                         }
+                                     ],
+                        "configuration":  {
+                                              "title":  "Buildveil",
+                                              "properties":  {
+                                                                 "buildveil.executable":  {
+                                                                                              "type":  "string",
+                                                                                              "default":  "buildveil",
+                                                                                              "description":  "Buildveil executable name or absolute path."
+                                                                                          },
+                                                                 "buildveil.context":  {
+                                                                                           "type":  "string",
+                                                                                           "default":  "${workspaceFolder}",
+                                                                                           "description":  "Docker build context path."
+                                                                                       },
+                                                                 "buildveil.dockerfile":  {
+                                                                                              "type":  "string",
+                                                                                              "default":  "Dockerfile",
+                                                                                              "description":  "Dockerfile path relative to the selected build context."
+                                                                                          },
+                                                                 "buildveil.maxFileSize":  {
+                                                                                               "type":  "integer",
+                                                                                               "default":  4194304,
+                                                                                               "minimum":  1,
+                                                                                               "description":  "Maximum number of bytes inspected in an individual file."
+                                                                                           }
+                                                             }
+                                          }
+                    },
+    "scripts":  {
+                    "check":  "node --check extension.js \u0026\u0026 node --check test/webview.test.cjs",
+                    "test":  "node --test test/*.test.cjs"
+                },
+    "repository":  {
+                       "type":  "git",
+                       "url":  "https://github.com/MrV3nomous/buildveil.git",
+                       "directory":  "vscode-extension"
+                   },
+    "keywords":  [
+                     "docker",
+                     "docker-build",
+                     "build-context",
+                     "dockerignore",
+                     "security"
+                 ],
+    "homepage":  "https://github.com/MrV3nomous/buildveil/tree/main/vscode-extension#readme",
+    "bugs":  {
+                 "url":  "https://github.com/MrV3nomous/buildveil/issues"
+             }
 }

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Corrected the v0.2.5 installation examples and version references across the README and detailed guide.
+- Aligned the JavaScript SDK and VS Code extension package versions with the v0.2.5 CLI release.
+- Added a reproducible workflow to package and attach the SDK tarball and VSIX to the GitHub Release, with explicitly gated optional registry publication.
+- Made the GitHub Action resolve the CLI version from its own release ref, with a v0.2.5 fallback for branch references.
+- Updated release and v1.0 readiness documentation with completed v0.2.5 CI, integration and publication evidence.
+
+## 0.2.5 - 2026-12-20
 - Added installed-VSIX integration tests that package and install the actual VS Code extension, verify installed-path activation and all three commands, invoke the local CLI, open Context Explorer and exercise unsaved ignore-file preview.
 - Verified the installed-VSIX smoke suite locally on Windows with VS Code 1.85.0 and 1.151.1; configured an Ubuntu CI matrix for both versions.
 - Added a persistent VS Code runtime download cache and retryable temporary-directory cleanup for reliable repeated integration runs on Windows.

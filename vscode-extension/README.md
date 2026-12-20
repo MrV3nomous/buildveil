@@ -5,7 +5,7 @@ Buildveil Context Explorer brings the local Buildveil build-context workflow int
 ## Requirements
 
 - Visual Studio Code 1.85.0 or newer.
-- Buildveil CLI 0.2.3 or newer installed separately.
+- Buildveil CLI 0.2.5 or newer installed separately.
 - The `buildveil` executable available on `PATH`, or an absolute executable path configured with `buildveil.executable`.
 
 ## Commands
@@ -49,10 +49,10 @@ vsce package
 The generated filename includes the version in `package.json`. For the current package version:
 
 ```sh
-code --install-extension ./buildveil-context-explorer-0.2.3.vsix
+code --install-extension ./buildveil-context-explorer-0.2.5.vsix
 ```
 
-You can also install the generated file from VS Code using the **Install from VSIX...** command. Marketplace publication is a separate release step.
+You can also install the generated file from VS Code using the **Install from VSIX...** command. Marketplace publication is handled separately from the CLI release. The package is prepared at version 0.2.5; publisher registration and a Marketplace Personal Access Token are required before it can be published. See [the publishing guide](../docs/PUBLISHING.md).
 
 ## Develop and test
 
@@ -67,7 +67,7 @@ npm test --prefix vscode-extension/test
 
 The suite packages the extension, installs it in an isolated profile and runs it in a real extension host. It checks installation and activation, command registration, a configured local CLI scan, Context Explorer opening and unsaved ignore-file preview. The preview test checks that the original project file is unchanged and its temporary directory is removed.
 
-The suite can be pinned to a particular VS Code release by setting `VSCODE_TEST_VERSION`; the repository CI matrix uses 1.85.0 and 1.151.1. Separate renderer tests (`npm test --prefix vscode-extension`) verify summary metrics, findings, inventory decisions, COPY/ADD rows, path search, inclusion-state filters and incomplete-result warnings using fixture JSON. They do not yet verify every state against real scan output inside the installed Extension Host. Missing-executable and scanner-error paths also remain open. The Ubuntu matrix remains pending until GitHub Actions reports a successful run.
+The suite can be pinned to a particular VS Code release by setting `VSCODE_TEST_VERSION`; the repository CI matrix passed on Ubuntu for VS Code 1.85.0 and 1.151.1. Installed-host tests feed a real CLI scan report into the packaged Context Explorer renderer and assert summary counts, included/excluded inventory rows, findings payloads and COPY/ADD checks. They also render a real ignore-comparison report produced from unsaved editor contents and verify the newly included path. Missing-executable, invalid-context, scanner-failure and recovery paths are exercised. Separate renderer tests (`npm test --prefix vscode-extension`) continue to cover additional fixture-based states and filters.
 
 ## Data handling
 

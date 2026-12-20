@@ -1,0 +1,176 @@
+name: Ecosystem packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing GitHub Release version, without the v prefix
+        required: true
+        default: "0.2.5"
+        type: string
+      publish_npm:
+        description: Publish @buildveil/sdk to npm (requires NPM_TOKEN and scope access)
+        required: true
+        default: false
+        type: boolean
+      publish_marketplace:
+        description: Publish the VS Code extension (requires VSCE_PAT and publisher access)
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-publish:
+    name: Package developer distributions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      PUBLISH_NPM: ${{ inputs.publish_npm }}
+      PUBLISH_MARKETPLACE: ${{ inputs.publish_marketplace }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24.x"
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.27.x"
+          cache: false
+
+      - name: Install headless display support
+        run: sudo apt-get update && sudo apt-get install --yes xvfb
+
+      - name: Validate package versions and release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Version must be a stable semantic version such as 0.2.5." >&2
+            exit 2
+          fi
+          node <<'NODE'
+          const fs = require("node:fs");
+          const expected = process.env.RELEASE_VERSION;
+          for (const path of ["sdk/javascript/package.json", "vscode-extension/package.json"]) {
+            const actual = JSON.parse(fs.readFileSync(path, "utf8")).version;
+            if (actual !== expected) {
+              throw new Error(path + " has version " + actual + "; expected " + expected);
+            }
+          }
+          NODE
+          gh release view "v$RELEASE_VERSION" >/dev/null
+
+      - name: Validate requested publication credentials
+        shell: bash
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          set -euo pipefail
+          if [[ "$PUBLISH_NPM" == "true" && -z "$NPM_TOKEN" ]]; then
+            echo "publish_npm=true requires the repository Actions secret NPM_TOKEN." >&2
+            exit 2
+          fi
+          if [[ "$PUBLISH_MARKETPLACE" == "true" && -z "$VSCE_PAT" ]]; then
+            echo "publish_marketplace=true requires the repository Actions secret VSCE_PAT." >&2
+            exit 2
+          fi
+
+      - name: Install pinned VSIX test dependencies
+        run: npm ci
+        working-directory: vscode-extension/test
+
+      - name: Test JavaScript SDK
+        run: |
+          npm run check --prefix sdk/javascript
+          npm test --prefix sdk/javascript
+
+      - name: Test VS Code extension
+        run: |
+          npm run check --prefix vscode-extension
+          npm test --prefix vscode-extension
+
+      - name: Package and exercise the installed VSIX
+        shell: bash
+        env:
+          VSCODE_TEST_VERSION: "1.151.1"
+          BUILDVEIL_VSIX_OUTPUT: ${{ runner.temp }}/buildveil-context-explorer-${{ inputs.version }}.vsix
+        run: |
+          set -euo pipefail
+          xvfb-run -a npm test --prefix vscode-extension/test
+          test -s "$BUILDVEIL_VSIX_OUTPUT"
+
+      - name: Create npm package tarball
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/buildveil-ecosystem"
+          npm pack ./sdk/javascript --pack-destination "$RUNNER_TEMP/buildveil-ecosystem"
+          tarball_count="$(find "$RUNNER_TEMP/buildveil-ecosystem" -maxdepth 1 -name '*.tgz' -type f | wc -l)"
+          test "$tarball_count" -eq 1
+          tar -tzf "$RUNNER_TEMP"/buildveil-ecosystem/*.tgz | grep -q '^package/index.mjs$'
+          tar -tzf "$RUNNER_TEMP"/buildveil-ecosystem/*.tgz | grep -q '^package/index.d.mts$'
+
+      - name: Create ecosystem package checksums
+        shell: bash
+        env:
+          BUILDVEIL_VSIX_OUTPUT: ${{ runner.temp }}/buildveil-context-explorer-${{ inputs.version }}.vsix
+        run: |
+          set -euo pipefail
+          checksum_file="$RUNNER_TEMP/buildveil-ecosystem/ecosystem-checksums.txt"
+          : > "$checksum_file"
+          for file in "$RUNNER_TEMP"/buildveil-ecosystem/*.tgz "$BUILDVEIL_VSIX_OUTPUT"; do
+            digest="$(sha256sum "$file" | awk '{print $1}')"
+            printf '%s  %s\n' "$digest" "$(basename "$file")" >> "$checksum_file"
+          done
+
+      - name: Attach SDK, VSIX and checksums to the existing GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILDVEIL_VSIX_OUTPUT: ${{ runner.temp }}/buildveil-context-explorer-${{ inputs.version }}.vsix
+        run: |
+          set -euo pipefail
+          gh release upload "v$RELEASE_VERSION" \
+            "$RUNNER_TEMP"/buildveil-ecosystem/*.tgz \
+            "$BUILDVEIL_VSIX_OUTPUT" \
+            "$RUNNER_TEMP/buildveil-ecosystem/ecosystem-checksums.txt" \
+            --clobber
+
+      - name: Publish JavaScript SDK to npm
+        if: ${{ inputs.publish_npm }}
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '//registry.npmjs.org/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$HOME/.npmrc"
+          chmod 600 "$HOME/.npmrc"
+          trap 'rm -f "$HOME/.npmrc"' EXIT
+          npm publish --access public
+        working-directory: sdk/javascript
+
+      - name: Publish VS Code extension to the Marketplace
+        if: ${{ inputs.publish_marketplace }}
+        shell: bash
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          set -euo pipefail
+          test -x test/node_modules/.bin/vsce
+          test -n "$VSCE_PAT"
+          test/node_modules/.bin/vsce publish --pat "$VSCE_PAT"
+        working-directory: vscode-extension

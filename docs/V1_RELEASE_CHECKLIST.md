@@ -18,25 +18,25 @@ Do not mark a gate complete based on an assumption. Record the test, environment
 
 ---
 
-## 0. Existing v0.2.3 baseline
+## 0. Existing v0.2.5 release baseline
 
-These are already completed and must not be unnecessarily repeated.
+The following evidence was recorded for the v0.2.5 release on 2026-12-20. Passing CI, published assets and independent post-download verification are tracked separately.
 
-- [x] v0.2.3 published as a GitHub Release.
-- [x] Six release archives and checksums published.
-- [x] Go tests, vet and cross-platform builds passed in CI on Linux, macOS and Windows.
-- [x] Go race-detector workflow passed.
+- [x] v0.2.5 published as a GitHub Release.
+- [x] Six release archives and `checksums.txt` attached to the release.
+- [x] Release workflow completed successfully after the Go and product-integration workflows.
+- [x] Go tests, vet and cross-platform builds passed in CI on Linux, macOS and Windows with Go 1.26.x and 1.27.x.
+- [x] Go race-detector workflows passed with Go 1.26.x and 1.27.x.
 - [x] JavaScript SDK checks and tests passed in CI.
-- [x] VS Code extension static checks and existing tests passed in CI.
-- [x] Real Docker Buildx checks and image build exercised in integration CI.
-- [x] Real Docker Compose resolution and build exercised in integration CI.
-- [x] Repository-local composite GitHub Action smoke test passed.
+- [x] VS Code static checks, renderer tests and installed-VSIX integration matrix passed.
+- [x] Installed-VSIX matrix passed on Ubuntu for VS Code 1.85.0 and 1.151.1; the same versions also passed locally on Windows.
+- [x] Real Docker Buildx checks, BuildKit context parity, COPY/ADD validation and Docker Compose build passed in integration CI.
+- [x] Repository-local composite GitHub Action consumer smoke test passed.
 - [x] GoReleaser snapshot validation passed.
-- [x] Windows AMD64 release archive downloaded and SHA-256 verified.
-- [x] Published Windows AMD64 binary version, help, real context scanning, secret redaction and severity exit-code behaviour manually verified.
+- [ ] Downloaded release archives and all six SHA-256 checksums have not yet been independently verified on each target platform.
+- [ ] Runtime validation of all six released platform/architecture combinations remains open.
 
-These checks establish a good release baseline. They do not close the independent-consumer, full compatibility or all-platform runtime gates below.
-
+These checks establish the v0.2.5 release baseline. They do not close the independent-consumer, full compatibility or all-platform runtime gates below.
 ## M1 - Go toolchain compatibility evidence
 
 Windows AMD64 validation completed on the hardening branch:
@@ -263,7 +263,8 @@ For each supported integration:
 
 ### 3.2 JavaScript and TypeScript SDK
 
-- [ ] Install the published SDK in a separate Node.js project.
+- [ ] Install the published SDK in a separate Node.js project (npm publication is still pending).
+- [x] Install the local SDK package in a separate Node.js consumer; verify eight runtime exports and a TypeScript NodeNext consumer. This does not replace the pending npm-registry consumer test.
 - [ ] Test supported Node.js versions.
 - [ ] Test JavaScript imports and TypeScript declarations.
 - [ ] Test executable discovery and invocation.
@@ -272,7 +273,7 @@ For each supported integration:
 
 ### 3.3 GitHub composite Action
 
-- [ ] Test `MrV3nomous/buildveil@v0.2.3` from an independent consumer repository.
+- [ ] Test `MrV3nomous/buildveil@v0.2.5` from an independent consumer repository.
 - [ ] Verify installation from the published tag.
 - [ ] Test context, Dockerfile, severity threshold and report-path inputs.
 - [ ] Test GitHub annotations.
@@ -289,14 +290,15 @@ For each supported integration:
 - [x] Verify missing-executable behavior.
 - [x] Open Context Explorer after a real CLI scan from the installed extension host.
 - [x] Add renderer-level tests for summary metrics, findings, inventory decisions, COPY/ADD rows, path search, included/excluded filtering and incomplete-scan warnings.
-- [ ] Assert those rendered states against real scan output inside the installed Extension Host.
+- [x] Assert the installed Context Explorer renderer receives real scan output and exposes the expected summary, included/excluded paths, findings payload and COPY/ADD checks.
 - [ ] Test security findings and Dockerfile source checks.
 - [x] Execute unsaved ignore-file preview; verify the editor buffer remains unsaved, the original project file is unchanged and the temporary preview directory is removed.
 - [x] Add renderer-level tests for preview included/excluded rows, findings, newly broken `COPY`/`ADD` sources and incomplete-comparison warnings.
-- [ ] Assert those preview results against a real comparison inside the installed Extension Host.
+- [x] Assert the installed ignore-preview renderer consumes a real comparison generated from the unsaved editor contents and reports the newly included path.
 - [x] Test missing executables, invalid contexts and scanner failures.
 - [x] Package the extension and install the generated VSIX into an isolated VS Code profile; verify activation from the installed extension directory.
-- [ ] Decide whether to publish to the VS Code Marketplace.
+- [x] Decision: publish the VS Code extension to the Marketplace; publisher registration and credentials remain prerequisites.
+- [ ] Publish the VSIX to the VS Code Marketplace and verify the public listing and installation.
 - [x] Document local VSIX packaging, installation, CLI prerequisite and VS Code 1.85.0+ requirement.
 
 **Recorded local evidence — Windows, 2026-12-20:**
@@ -305,8 +307,9 @@ For each supported integration:
 - The test verifies the installed extension path, activation, all three command registrations, explicit CLI configuration, an actual Buildveil scan and Context Explorer opening.
 - The ignore-preview test leaves the editor document unsaved, verifies its in-memory contents remain intact, verifies the original project file is unchanged and verifies temporary preview-directory cleanup.
 - The complete installed-VSIX smoke suite passed locally on VS Code 1.85.0 and 1.151.1.
-- Renderer-level tests cover summary metrics, findings, inventory decisions, COPY/ADD rows, path search, inclusion-state filters and incomplete-result warnings. Installed-host tests verify missing-executable, invalid-context and scanner-failure presentation, but do not yet assert those rendered data states against real scan output.
-- An Ubuntu CI matrix is configured for VS Code 1.85.0 and 1.151.1. It is not marked passed until the GitHub Actions workflow has actually run.
+- Installed-host tests feed real CLI scan and ignore-comparison reports to the packaged renderers and assert summary/inventory data, finding and COPY/ADD payloads, newly included paths and unsaved-preview behavior. The fixture does not yet guarantee a non-empty security finding, so a positive real-finding rendering assertion remains open.
+- Additional renderer-only tests use synthetic fixtures for search, filtering and edge states.
+- The Ubuntu CI matrix passed for VS Code 1.85.0 and 1.151.1 on 2026-12-20; Windows local runs also passed both versions.
 ### 3.5 User-facing errors and first-run experience
 
 - [ ] Replace misleading low-level errors with actionable user-facing messages.
@@ -332,7 +335,7 @@ For each supported integration:
 - [ ] Verify each published checksum.
 - [ ] Verify release metadata and version strings.
 - [ ] Verify clean installation and upgrade instructions.
-- [ ] Verify release automation publishes the expected assets on a fresh tag.
+- [x] Verify release automation publishes the expected six platform archives and checksums on the v0.2.5 tag.
 
 **Exit criterion:** every published target has a documented runtime result. Cross-compilation alone does not count as runtime validation.
 
@@ -383,12 +386,12 @@ Buildveil 1.0 may be declared ready only when:
 - [x] Installed-VSIX extension-host smoke tests pass locally on Windows with VS Code 1.85.0 and 1.151.1.
 - [ ] Assert rendered data against real scans inside the installed Extension Host.
 - [x] Cover missing-executable, invalid-context and scanner-error paths locally on Windows.
-- [ ] Pass the Ubuntu VSIX CI matrix.
+- [x] Pass the Ubuntu VSIX CI matrix for VS Code 1.85.0 and 1.151.1.
 - [ ] All six published platform/architecture targets have runtime evidence.
 - [ ] README and security documentation accurately reflect delivered behaviour.
 - [ ] Competitive parity register has been updated.
 - [ ] All known limitations and non-goals are documented.
-- [ ] Final release CI and product integration workflows pass on the release commit.
+- [x] Final release CI and product integration workflows pass on the v0.2.5 release commit.
 - [ ] Release artifacts and checksums are independently verified.
 
 ## Release discipline

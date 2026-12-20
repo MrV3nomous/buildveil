@@ -226,6 +226,26 @@ jobs:
           test -s "$REPORT_PATH"
           jq -e '.version == "2.1.0"' "$REPORT_PATH"
 
+      - name: Verify the action's automatic CLI version
+        id: buildveil_default
+        uses: ./
+        with:
+          context: .ci-action-fixture
+          fail-on: none
+          format: json
+          report-path: .buildveil-ci/action-default-version
+      - name: Validate the automatic-version report
+        shell: bash
+        env:
+          REPORT_PATH: ${{ steps.buildveil_default.outputs.report-path }}
+          BUILDVEIL_VERSION: ${{ steps.buildveil_default.outputs.buildveil_version }}
+        run: |
+          set -euo pipefail
+          test "$REPORT_PATH" = ".buildveil-ci/action-default-version.json"
+          test "$BUILDVEIL_VERSION" = "v0.2.5"
+          test -s "$REPORT_PATH"
+          jq -e '.schema_version == "1.0"' "$REPORT_PATH"
+
   goreleaser-snapshot:
     runs-on: ubuntu-latest
     steps:
