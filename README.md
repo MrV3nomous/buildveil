@@ -31,6 +31,146 @@ That context can quietly contain `.env` files, private keys, local databases, de
 
 **Buildveil makes that boundary visible before the image is built.**
 
+## GitHub Actions
+
+Catch risky Docker build inputs before your CI pipeline builds an image.
+
+Buildveil integrates directly into GitHub Actions. It installs the CLI, scans your selected Docker build context, and reports findings as GitHub Actions workflow annotations.
+
+### Quick start
+
+Add this workflow to `.github/workflows/buildveil.yml`:
+
+```yaml
+name: Docker build-input security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  buildveil:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Inspect Docker build inputs
+        uses: MrV3nomous/buildveil@v0.2.5
+        with:
+          context: .
+          fail-on: high
+          format: github
+```
+
+That's it. Buildveil scans the selected context and writes findings as GitHub Actions workflow annotations. The action automatically selects the Buildveil CLI version corresponding to its release tag.
+
+### Action inputs
+
+| Input | Default | Description |
+|---|---|---|
+| `version` | Automatic | Buildveil release tag or full commit SHA. Defaults to the Action's release ref, or `v0.2.5` for branch refs. |
+| `context` | `.` | Relative path to the Docker build context. |
+| `fail-on` | `high` | Minimum finding severity that causes the scan to fail. |
+| `format` | `github` | Output format: `github`, `text`, `json`, `sarif`, `markdown` or `html`. |
+| `config` | Empty | Optional relative path to a Buildveil JSON policy file. |
+| `report-path` | `buildveil-report` | Base destination path for non-GitHub report formats. The appropriate file extension is appended automatically. |
+| `go-version` | `1.27.x` | Go version used to install and run Buildveil. |
+
+### Choose your security threshold
+
+Use `fail-on` to control how strict the CI gate should be:
+
+| Value | Behaviour |
+|---|---|
+| `none` | Never fail based on finding severity. |
+| `info` | Fail on informational findings and above. |
+| `low` | Fail on low and higher findings. |
+| `medium` | Fail on medium and higher findings. |
+| `high` | Fail on high and critical findings. |
+| `critical` | Fail only on critical findings. |
+
+### Action outputs
+
+| Output | Description |
+|---|---|
+| `buildveil_version` | Buildveil CLI release tag or commit SHA selected for the scan. |
+| `report-path` | Path to the generated report. Empty when using GitHub workflow annotations. |
+
+### Permissions
+
+The basic scan only needs:
+
+```yaml
+permissions:
+  contents: read
+```
+
+For SARIF uploads to GitHub Code Scanning, also grant:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+```
+
+### Export a SARIF report
+
+Buildveil can generate SARIF 2.1.0 reports for GitHub Code Scanning.
+
+```yaml
+name: Docker build-input security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  buildveil:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Inspect Docker build inputs
+        uses: MrV3nomous/buildveil@v0.2.5
+        with:
+          context: .
+          fail-on: high
+          format: sarif
+          report-path: buildveil-report
+
+      - name: Upload Buildveil SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: buildveil-report.sarif
+```
+
+Buildveil appends the appropriate extension to `report-path`. For example, `buildveil-report` becomes `buildveil-report.sarif` when using SARIF format.
+
+### What the Action checks
+
+- **Build context:** Files and directories available to the Docker build.
+- **Ignore rules:** Effective `.dockerignore` decisions, patterns and exclusions.
+- **Credential exposure:** Selected sensitive filenames and credential-like content.
+- **Dockerfile sources:** Supported local `COPY` and `ADD` sources checked against the build context.
+- **Policy enforcement:** Severity thresholds and JSON policy configuration.
+- **Reports:** GitHub annotations, JSON, SARIF, Markdown, HTML and text.
+
+Buildveil complements image scanners and Dockerfile linters. It focuses on the files available to the build before the image exists.
+
+---
+
 ## Quick start
 
 ### 1. Install Buildveil
@@ -146,41 +286,6 @@ buildveil --explain .env
 - **AI explanations:** request advisory guidance using local Ollama or OpenAI, Anthropic and Google Gemini providers. Cloud providers receive only redacted finding metadata—not source files, paths or matched values.
 - **Developer APIs:** Go scan API and JavaScript/TypeScript SDK.
 - **VS Code extension:** scan a context, explore its inventory and preview unsaved ignore-file changes. Requires the Buildveil CLI installed separately and supports VS Code 1.85 or newer. See the [extension guide](vscode-extension/README.md) for packaging and installation.
-
-## Run it in CI with GitHub Actions
-
-Add this workflow to `.github/workflows/buildveil.yml`:
-
-```yaml
-name: Docker build-input security
-
-on:
-  pull_request:
-  push:
-    branches: [main]
-
-permissions:
-  contents: read
-
-jobs:
-  buildveil:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Inspect Docker build inputs
-        uses: MrV3nomous/buildveil@v0.2.5
-        with:
-          version: v0.2.5
-          context: .
-          fail-on: high
-          format: github
-```
-
-The action installs the requested Go version, runs Buildveil, and writes GitHub workflow annotations. Set `fail-on` to `none`, `info`, `low`, `medium`, `high` or `critical` to choose the gate. You can provide a JSON policy with the `config` input.
-
-For reusable reports, set `format: sarif` and `report-path: buildveil-report`, then upload `buildveil-report.sarif` using GitHub's code-scanning upload action. That workflow needs the `security-events: write` permission.
 
 ---
 
